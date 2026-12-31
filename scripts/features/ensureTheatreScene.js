@@ -106,8 +106,9 @@ export async function ensureTheatreSceneDocument() {
 
   let scene = getTheatreScene()
     ?? game.scenes.find(s => s.name === SCENE_NAME && sceneFolderId(s) === folder.id);
-  if (!scene) scene = await CONFIG.Scene.documentClass.create(sceneSetupData(folder.id));
-  else {
+  if (!scene) {
+    scene = await CONFIG.Scene.documentClass.create(sceneSetupData(folder.id));
+  } else {
     if (!scene.getFlag(MODULE_ID, "stage")) await scene.setFlag(MODULE_ID, "stage", true);
     const patch = {};
     if (scene.padding !== 0) patch.padding = 0;
@@ -117,7 +118,7 @@ export async function ensureTheatreSceneDocument() {
   try {
     await ensureStageLight(scene);
   } catch (error) {
-    console.error("[theatre-of-mind] stage light failed", error);
+    console.error(`[${MODULE_ID}] stage light failed`, error);
   }
   return scene;
 }
@@ -131,7 +132,7 @@ export async function openTheatreScene() {
 
 function sceneSetupData(folderId) {
   const gridless = CONST.GRID_TYPES?.GRIDLESS ?? 0;
-  const data = {
+  return {
     name: SCENE_NAME,
     folder: folderId,
     width: SCENE_WIDTH,
@@ -139,20 +140,19 @@ function sceneSetupData(folderId) {
     padding: 0,
     backgroundColor: "#000000",
     tokenVision: false,
+    grid: { type: gridless, size: 8 },
     flags: { [MODULE_ID]: { stage: true } },
     lights: [stageLightData(SCENE_WIDTH, SCENE_HEIGHT)]
   };
-  if ((game.release?.generation ?? 12) >= 13) data.grid = { type: gridless, size: 8 };
-  else {
-    data.grid = 8;
-    data.gridType = gridless;
-  }
-  return data;
 }
 
 function lockedView() {
-  const { sceneWidth, sceneHeight, sceneX, sceneY } = canvas.dimensions;
-  const { width, height } = canvas.app.renderer.screen;
+  const dims = canvas?.dimensions;
+  const screen = canvas?.app?.renderer?.screen;
+  if (!dims || !screen) return null;
+  const { sceneWidth, sceneHeight, sceneX, sceneY } = dims;
+  const { width, height } = screen;
+  if (!(sceneWidth > 0 && sceneHeight > 0 && width > 0 && height > 0)) return null;
   return {
     x: sceneX + sceneWidth / 2,
     y: sceneY + sceneHeight / 2,
@@ -163,18 +163,22 @@ function lockedView() {
 function lockTheatreView() {
   if (!canvas?.ready || !isTheatreStage() || lockingView) return;
   const next = lockedView();
+  if (!next) return;
   const cur = canvas.scene?._viewPosition;
   if (cur && Math.abs(cur.x - next.x) < 0.5 && Math.abs(cur.y - next.y) < 0.5 && Math.abs((cur.scale ?? 0) - next.scale) < 0.0005) {
     return;
   }
   lockingView = true;
-  canvas.pan(next);
-  lockingView = false;
+  try {
+    canvas.pan(next);
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] lockTheatreView pan skipped`, error);
+  } finally {
+    lockingView = false;
+  }
 }
 
-Hooks.once("ready", async () => {
-  if (game.user === game.users.activeGM) await ensureTheatreSceneDocument();
-
+export function bindTheatreSceneHooks() {
   document.addEventListener("wheel", event => {
     if (!isTheatreStage() || !event.target.closest?.("#board")) return;
     event.preventDefault();
@@ -183,15 +187,15 @@ Hooks.once("ready", async () => {
 
   const board = document.getElementById("board");
   if (board) new ResizeObserver(lockTheatreView).observe(board);
-});
 
-Hooks.on("canvasReady", () => requestAnimationFrame(lockTheatreView));
-Hooks.on("canvasPan", lockTheatreView);
-Hooks.on("collapseSidebar", lockTheatreView);
-Hooks.on("updateScene", (scene, diff) => {
-  if (game.user !== game.users?.activeGM) return;
-  if (!isTheatreStage(scene) || !("width" in diff || "height" in diff)) return;
-  ensureStageLight(scene, { recenter: true }).catch(error => {
-    console.error("[theatre-of-mind] stage light recenter failed", error);
+  Hooks.on("canvasReady", () => requestAnimationFrame(lockTheatreView));
+  Hooks.on("canvasPan", lockTheatreView);
+  Hooks.on("collapseSidebar", lockTheatreView);
+  Hooks.on("updateScene", (scene, diff) => {
+    if (game.user !== game.users?.activeGM) return;
+    if (!isTheatreStage(scene) || !("width" in diff || "height" in diff)) return;
+    ensureStageLight(scene, { recenter: true }).catch(error => {
+      console.error(`[${MODULE_ID}] stage light recenter failed`, error);
+    });
   });
-});
+}

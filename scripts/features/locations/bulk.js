@@ -13,10 +13,11 @@ import {
   paintBulkList,
   rebuildFolderSuggestions,
   resolveTargetFolder,
+  setAllBulkIncluded,
   stripRowHTML,
   viewImportTree
 } from "../../lib/libraryBulk.js";
-import { escapeHTML, normPath } from "../../lib/sharedUi.js";
+import { disposeVideo, escapeHTML, normPath } from "../../lib/sharedUi.js";
 
 const ApplicationV2 = foundry.applications.api.ApplicationV2;
 const HandlebarsApplicationMixin = foundry.applications.api.HandlebarsApplicationMixin;
@@ -25,7 +26,7 @@ export class BulkLocationCreatorApp extends HandlebarsApplicationMixin(Applicati
   static DEFAULT_OPTIONS = {
     id: "tom-location-bulk",
     classes: ["tom-location-bulk"],
-    position: { width: 520, height: 850 },
+    position: { width: 540, height: 850 },
     window: { resizable: true }
   };
 
@@ -59,7 +60,12 @@ export class BulkLocationCreatorApp extends HandlebarsApplicationMixin(Applicati
       showNames: this.showNames,
       showDuplicates: this.showDuplicates,
       targetFolderText: this.targetFolderText,
-      labels: bulkLabels(t),
+      showOutdoorsTools: true,
+      labels: {
+        ...bulkLabels(t),
+        allOutdoors: t("allOutdoors"),
+        allIndoors: t("allIndoors")
+      },
       folders: library.folders.map(folder => ({
         id: folder.id,
         name: folder.name,
@@ -77,15 +83,39 @@ export class BulkLocationCreatorApp extends HandlebarsApplicationMixin(Applicati
         if (!outdoorsBtn) return false;
         event.preventDefault();
         event.stopPropagation();
-        const on = outdoorsBtn.dataset.outdoors !== "1";
-        outdoorsBtn.dataset.outdoors = on ? "1" : "0";
-        outdoorsBtn.classList.toggle("is-outdoors", on);
-        outdoorsBtn.title = on ? t("outdoor") : t("indoor");
-        outdoorsBtn.querySelector("i").className = `fas ${on ? "fa-tree" : "fa-house"}`;
+        this._setOutdoorsBtn(outdoorsBtn, outdoorsBtn.dataset.outdoors !== "1");
         return true;
       }
     });
+
+    if (this._outdoorsToolsBoundEl !== this.element) {
+      this._outdoorsToolsBoundEl = this.element;
+      this.element.addEventListener("click", event => {
+        if (event.target.closest("[data-tom='all-outdoors']")) {
+          event.preventDefault();
+          this.root.querySelectorAll("[data-tom='toggle-outdoors']").forEach(btn => this._setOutdoorsBtn(btn, true));
+        } else if (event.target.closest("[data-tom='all-indoors']")) {
+          event.preventDefault();
+          this.root.querySelectorAll("[data-tom='toggle-outdoors']").forEach(btn => this._setOutdoorsBtn(btn, false));
+        }
+      });
+    }
+
     this._paintList();
+  }
+
+  async close(options) {
+    disposeVideo(this.element);
+    this._outdoorsToolsBoundEl = null;
+    return super.close(options);
+  }
+
+  _setOutdoorsBtn(btn, on) {
+    btn.dataset.outdoors = on ? "1" : "0";
+    btn.classList.toggle("is-outdoors", on);
+    btn.title = on ? t("outdoor") : t("indoor");
+    const icon = btn.querySelector("i");
+    if (icon) icon.className = `fas ${on ? "fa-tree" : "fa-house"}`;
   }
 
   _rebuildSuggestions() {
@@ -100,7 +130,7 @@ export class BulkLocationCreatorApp extends HandlebarsApplicationMixin(Applicati
     try {
       this.rawTree = await browseImageTree(this.source, this.folderPath, {
         subfolders: this.importSubfolders,
-        usedPaths: new Set(getLibrary().locations.map(location => normPath(location.image)))
+        usedPaths: new Set(getLibrary().items.map(location => normPath(location.image)))
       });
     } catch (error) {
       console.error(error);
@@ -118,18 +148,18 @@ export class BulkLocationCreatorApp extends HandlebarsApplicationMixin(Applicati
   _paintList() {
     paintBulkList(this, {
       t,
-      renderStrip: entity => stripRowHTML(entity, {
-        duplicateLabel: t("duplicate"),
-        extra: `<div class="tom-loc-outdoors" data-tom="toggle-outdoors" data-outdoors="0" title="${escapeHTML(t("indoor"))}" role="button"><i class="fas fa-house"></i></div>`
-      })
+      renderStrip: entity => {
+        const on = !!entity.outdoors;
+        return stripRowHTML(entity, {
+          duplicateLabel: t("duplicate"),
+          extra: `<div class="tom-loc-outdoors ${on ? "is-outdoors" : ""}" data-tom="toggle-outdoors" data-outdoors="${on ? "1" : "0"}" title="${escapeHTML(on ? t("outdoor") : t("indoor"))}" role="button"><i class="fas ${on ? "fa-tree" : "fa-house"}"></i></div>`
+        });
+      }
     });
   }
 
   _setIncluded(on) {
-    this.root.querySelectorAll("[data-include]:not(.is-duplicate), [data-folder-include]").forEach(el => {
-      el.dataset.checked = on ? "1" : "0";
-      el.classList.toggle("is-checked", on);
-    });
+    setAllBulkIncluded(this.root, on);
   }
 
   async _commit() {
@@ -158,8 +188,8 @@ export class BulkLocationCreatorApp extends HandlebarsApplicationMixin(Applicati
       outdoors: strip.querySelector("[data-tom='toggle-outdoors']")?.dataset.outdoors === "1"
     }));
 
-    this.close();
     await createMany({ folders, locations });
+    this.close();
     ui.notifications.info(t("imported"));
   }
 

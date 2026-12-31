@@ -1,4 +1,20 @@
-export const IMAGE_EXT = /\.(webp|png|jpe?g|avif)$/i;
+export {
+  IMAGE_EXT,
+  VIDEO_EXT,
+  MEDIA_EXT,
+  isVideoPath,
+  normPath,
+  fileToSrc,
+  nameFromPath,
+  safeDecodeSegment,
+  readMediaSize,
+  preloadMedia,
+  disposeVideo,
+  thumbHTML,
+  createThumbElement,
+  bindHoverVideos
+} from "./media.js";
+import { MEDIA_EXT } from "./media.js";
 
 export function localizeNs(ns) {
   return function t(key, data) {
@@ -19,24 +35,7 @@ export function FilePickerClass() {
     ?? globalThis.FilePicker;
 }
 
-export function nameFromPath(path) {
-  const base = decodeURIComponent(String(path).split("/").pop() || "");
-  return base.replace(/\.[^.]+$/, "");
-}
-
-export function normPath(path) {
-  try {
-    return decodeURI(String(path || ""));
-  } catch {
-    return String(path || "");
-  }
-}
-
-export function fileToSrc(path) {
-  return encodeURI(normPath(path)).replace(/#/g, "%23");
-}
-
-export function pickFile({ type = "image", current = "", callback }) {
+export function pickFile({ type = "imagevideo", current = "", callback }) {
   const Picker = FilePickerClass();
   const open = (pickerType, onPath) => {
     const fp = new Picker({
@@ -51,61 +50,37 @@ export function pickFile({ type = "image", current = "", callback }) {
   try {
     return open(type, callback);
   } catch {
-    if (type !== "folder") throw new Error("FilePicker failed");
-    return open("image", (path, fp) => {
-      const dir = IMAGE_EXT.test(path) && path.includes("/")
-        ? path.slice(0, path.lastIndexOf("/"))
-        : path;
-      callback(dir, fp);
-    });
+    if (type === "folder") {
+      return open("imagevideo", (path, fp) => {
+        const dir = MEDIA_EXT.test(path) && path.includes("/")
+          ? path.slice(0, path.lastIndexOf("/"))
+          : path;
+        callback(dir, fp);
+      });
+    }
+    if (type === "imagevideo") {
+      return open("image", callback);
+    }
+    throw new Error("FilePicker failed");
   }
 }
 
 export async function confirmDialog(content, title) {
   const DialogV2 = foundry.applications?.api?.DialogV2;
-  if (DialogV2?.confirm) {
-    return DialogV2.confirm({ window: { title }, content });
-  }
-  return Dialog.confirm({ title, content });
+  return DialogV2.confirm({ window: { title }, content });
 }
 
 export async function promptText({ title, label, value = "" }) {
   const content = `<div class="form-group"><label>${escapeHTML(label)}</label><input type="text" name="value" value="${escapeHTML(value)}" autofocus></div>`;
   const DialogV2 = foundry.applications?.api?.DialogV2;
-  if (DialogV2?.prompt) {
-    const result = await DialogV2.prompt({
-      window: { title },
-      content,
-      ok: {
-        callback: (_event, button) => String(button.form.elements.value?.value ?? "").trim()
-      }
-    });
-    return result == null ? null : String(result).trim();
-  }
-  return new Promise(resolve => {
-    let settled = false;
-    const done = next => {
-      if (settled) return;
-      settled = true;
-      resolve(next);
-    };
-    new Dialog({
-      title,
-      content,
-      buttons: {
-        ok: {
-          label: game.i18n.localize("Yes"),
-          callback: html => done(String(html.find('[name="value"]').val() ?? "").trim())
-        },
-        cancel: {
-          label: game.i18n.localize("Cancel"),
-          callback: () => done(null)
-        }
-      },
-      default: "ok",
-      close: () => done(null)
-    }).render(true);
+  const result = await DialogV2.prompt({
+    window: { title },
+    content,
+    ok: {
+      callback: (_event, button) => String(button.form.elements.value?.value ?? "").trim()
+    }
   });
+  return result == null ? null : String(result).trim();
 }
 
 export function contextMenu(element, selector, items) {
@@ -117,17 +92,49 @@ export function contextMenu(element, selector, items) {
 }
 
 export function menuItem({ label, icon, onClick, visible }) {
-  const gen = Number(game.release?.generation ?? 13);
-  if (gen >= 14) {
-    const entry = { label, icon, onClick };
-    if (visible !== undefined) entry.visible = visible;
-    return entry;
-  }
-  const entry = {
-    name: label,
-    icon,
-    callback: (target, event) => onClick?.(event, target)
-  };
-  if (visible !== undefined) entry.condition = visible;
+  const entry = { label, icon, onClick };
+  if (visible !== undefined) entry.visible = visible;
   return entry;
+}
+
+export function parseTags(raw) {
+  if (Array.isArray(raw)) {
+    return [...new Set(raw.map(t => String(t || "").trim()).filter(Boolean))];
+  }
+  return [...new Set(String(raw || "").split(/[,;]/).map(t => t.trim()).filter(Boolean))];
+}
+
+export function formatTags(tags) {
+  return Array.isArray(tags) ? tags.join(", ") : "";
+}
+
+export function downloadJSON(filename, data) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function pickJSONFile() {
+  return new Promise(resolve => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json,application/json";
+    input.addEventListener("change", async () => {
+      const file = input.files?.[0];
+      if (!file) return resolve(null);
+      try {
+        const text = await file.text();
+        resolve(JSON.parse(text));
+      } catch {
+        resolve(false);
+      }
+    }, { once: true });
+    input.click();
+  });
 }

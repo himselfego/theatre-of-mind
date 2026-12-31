@@ -1,11 +1,13 @@
 import {
   FilePickerClass,
-  IMAGE_EXT,
+  MEDIA_EXT,
+  bindHoverVideos,
   escapeHTML,
-  fileToSrc,
   nameFromPath,
   normPath,
-  pickFile
+  pickFile,
+  safeDecodeSegment,
+  thumbHTML
 } from "./sharedUi.js";
 import { folderPathLabel } from "./folderLibrary.js";
 
@@ -35,9 +37,9 @@ export async function browseImageTree(source, path, { subfolders, usedPaths }) {
   const id = foundry.utils.randomID();
   const node = {
     id,
-    name: decodeURIComponent(String(path).split("/").pop() || path),
+    name: safeDecodeSegment(String(path).split("/").pop() || path),
     parentId: "",
-    entities: (result.files || []).filter(file => IMAGE_EXT.test(file)).map(file => ({
+    entities: (result.files || []).filter(file => MEDIA_EXT.test(file)).map(file => ({
       file,
       name: nameFromPath(file),
       folderId: id,
@@ -109,9 +111,11 @@ export function resolveTargetFolder(library, { targetFolderText, targetFolderId,
 }
 
 export function bindBulkChrome(app, { onListClick } = {}) {
-  if (app._chromeBound) return;
-  app._chromeBound = true;
+  if (app._chromeBoundEl === app.element) return;
+  app._chromeBoundEl = app.element;
   const root = app.element;
+  bindHoverVideos(root);
+
   const checks = {
     "import-subfolders": { field: "importSubfolders", reload: true },
     "ignore-source": { field: "ignoreSourceFolder", repaint: true },
@@ -221,7 +225,10 @@ function handleBulkListClick(event) {
   if (folderBox) {
     const folder = folderBox.closest(".tom-lib-bulk-folder");
     const next = folderBox.dataset.checked !== "1";
-    folder.querySelectorAll("[data-include]:not(.is-duplicate), [data-folder-include]").forEach(el => {
+    const selector = next
+      ? "[data-include]:not(.is-duplicate), [data-folder-include]"
+      : "[data-include], [data-folder-include]";
+    folder.querySelectorAll(selector).forEach(el => {
       el.dataset.checked = next ? "1" : "0";
       el.classList.toggle("is-checked", next);
     });
@@ -237,6 +244,16 @@ function handleBulkListClick(event) {
     return true;
   }
   return false;
+}
+
+export function setAllBulkIncluded(root, on) {
+  const selector = on
+    ? "[data-include]:not(.is-duplicate), [data-folder-include]"
+    : "[data-include], [data-folder-include]";
+  root.querySelectorAll(selector).forEach(el => {
+    el.dataset.checked = on ? "1" : "0";
+    el.classList.toggle("is-checked", on);
+  });
 }
 
 export function rebuildFolderSuggestions(root, library) {
@@ -294,38 +311,64 @@ export function collectImportFolders(root, tree, library) {
 }
 
 export function applyBulkListFlags(app) {
-  const wrap = app.root.querySelector("[data-bulk-list]");
+  const wrap = app.root?.querySelector("[data-bulk-list]");
   if (!wrap) return null;
   wrap.classList.toggle("show-names", app.showNames);
   wrap.classList.toggle("hide-duplicates", !app.showDuplicates);
   return wrap;
 }
 
+function captureStripStates(wrap) {
+  const map = new Map();
+  for (const row of wrap.querySelectorAll(".tom-lib-strip-row")) {
+    const strip = row.querySelector(".tom-lib-strip");
+    const file = strip?.dataset.file;
+    if (!file) continue;
+    const include = row.querySelector("[data-include]");
+    const outdoors = row.querySelector("[data-tom='toggle-outdoors']");
+    map.set(file, {
+      checked: include?.dataset.checked === "1",
+      outdoors: outdoors?.dataset.outdoors === "1"
+    });
+  }
+  return map;
+}
+
 export function paintBulkList(app, { t, renderStrip }) {
   const wrap = applyBulkListFlags(app);
   if (!wrap) return;
+  const preserved = captureStripStates(wrap);
   const tree = viewImportTree(app.rawTree, app.ignoreSourceFolder);
   if (!tree) {
     wrap.innerHTML = `<p class="notes">${t("bulkEmpty")}</p>`;
     return;
   }
+  const renderWithState = entity => {
+    const prev = preserved.get(entity.file);
+    return renderStrip({
+      ...entity,
+      checked: prev ? prev.checked : !entity.duplicate,
+      outdoors: prev ? prev.outdoors : false
+    });
+  };
   wrap.innerHTML = app.ignoreSourceFolder
-    ? `${tree.children.map(child => folderBlockHTML(child, renderStrip)).join("")}${tree.entities.map(entity => renderStrip({ ...entity, folderId: "" })).join("")}`
-    : folderBlockHTML(tree, renderStrip);
+    ? `${tree.children.map(child => folderBlockHTML(child, renderWithState)).join("")}${tree.entities.map(entity => renderWithState({ ...entity, folderId: "" })).join("")}`
+    : folderBlockHTML(tree, renderWithState);
 }
 
 export function stripRowHTML(entity, { extra = "", duplicateLabel = "" } = {}) {
+  const checked = entity.checked ?? !entity.duplicate;
   const dupAttr = entity.duplicate ? ` data-tooltip="${escapeHTML(duplicateLabel)}"` : "";
   return `
     <div class="tom-lib-strip-row${entity.duplicate ? " is-duplicate" : ""}"${dupAttr}>
       <div class="tom-lib-strip" data-file="${escapeHTML(entity.file)}" data-name="${escapeHTML(entity.name)}" data-folder-id="${escapeHTML(entity.folderId || "")}" title="${escapeHTML(entity.file)}">
         <div class="tom-lib-strip-thumb">
-          <img loading="lazy" src="${escapeHTML(fileToSrc(entity.file))}" data-src="${escapeHTML(entity.file)}" alt="">
+          ${thumbHTML(entity.file, { alt: entity.name })}
         </div>
         <div class="tom-lib-strip-name">${escapeHTML(entity.name)}</div>
         ${extra}
       </div>
-      <div class="tom-lib-include ${entity.duplicate ? "is-duplicate" : "is-checked"}" data-include ${entity.duplicate ? "" : 'data-checked="1"'} role="button">
+      <div class="tom-lib-include ${entity.duplicate ? "is-duplicate" : ""} ${checked ? "is-checked" : ""}" data-include ${checked ? 'data-checked="1"' : 'data-checked="0"'} role="button">
         <i class="fas fa-check"></i>
       </div>
     </div>

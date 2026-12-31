@@ -1,12 +1,11 @@
-import { MODULE_ID } from "../../core/constants.js";
+import { EVENTS, MODULE_ID } from "../../core/constants.js";
+import { getStageState } from "../../core/stageState.js";
 import { getTheatreScene } from "../ensureTheatreScene.js";
-import { SETTING_KEY } from "./shared.js";
-import { getLibrary } from "./store.js";
+import { getLocation, LOCATIONS_CHANGED } from "./store.js";
 
 // Simple Timekeeping keeps writing the scene weather. A region only hides it indoors,
 // so going back outdoors shows the current weather at once.
 const REGION_NAME = "Theatre of Mind: weather";
-// Bigger than any background, so the region does not have to follow the scene size.
 const REGION_MARGIN = 1000;
 const REGION_SIZE = 20000;
 
@@ -17,8 +16,8 @@ async function syncStageWeather() {
   const scene = getTheatreScene();
   if (!scene) return;
 
-  const library = getLibrary();
-  const location = library.locations.find(item => item.id === library.activeId);
+  const locationId = getStageState(scene).locationId;
+  const location = locationId ? getLocation(locationId) : null;
   const indoors = !!location && !location.outdoors;
 
   const region = scene.regions.getName(REGION_NAME);
@@ -37,18 +36,15 @@ async function syncStageWeather() {
   if (behavior && behavior.disabled === indoors) await behavior.update({ disabled: !indoors });
 }
 
-function requestSync() {
+export function requestStageWeatherSync() {
   syncQueue = syncQueue
     .then(syncStageWeather)
-    .catch(error => console.error("[theatre-of-mind] stage weather update failed", error));
-}
-
-function onSetting(setting) {
-  if (setting?.key === `${MODULE_ID}.${SETTING_KEY}`) requestSync();
+    .catch(error => console.error(`[${MODULE_ID}] stage weather update failed`, error));
 }
 
 export function bindStageWeatherHooks() {
-  requestSync();
-  Hooks.on("createSetting", onSetting);
-  Hooks.on("updateSetting", onSetting);
+  requestStageWeatherSync();
+  Hooks.on(EVENTS.STAGE_CHANGED, requestStageWeatherSync);
+  Hooks.on(LOCATIONS_CHANGED, requestStageWeatherSync);
+  Hooks.on("canvasReady", requestStageWeatherSync);
 }

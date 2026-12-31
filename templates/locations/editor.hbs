@@ -1,26 +1,30 @@
-<div class="tom-loc-editor">
+<form class="tom-loc-editor">
   <div class="tom-loc-editor-preview" data-preview>
-    <img alt="" hidden>
-    <p class="notes" data-preview-empty>{{localize "GINZZZUPORTRAITS.Locations.previewEmpty"}}</p>
+    <p class="notes" data-preview-empty>{{localize "TOM.Locations.previewEmpty"}}</p>
   </div>
 
   <div class="form-group">
-    <label>{{localize "GINZZZUPORTRAITS.Locations.image"}}</label>
+    <label>{{localize "TOM.Locations.image"}}</label>
     <div class="tom-loc-file">
-      <input type="text" data-field="image" value="{{image}}">
-      <button type="button" data-tom="pick-image" title="{{localize "GINZZZUPORTRAITS.Locations.image"}}">
+      <input type="text" data-field="image" value="{{image}}" placeholder="{{localize "TOM.Locations.mediaPlaceholder"}}">
+      <button type="button" data-tom="pick-image" title="{{localize "TOM.Locations.image"}}">
         <i class="fas fa-file-image"></i>
       </button>
     </div>
   </div>
 
   <div class="form-group">
-    <label>{{localize "GINZZZUPORTRAITS.Locations.name"}}</label>
-    <input type="text" data-field="name" value="{{name}}">
+    <label>{{localize "TOM.Locations.name"}}</label>
+    <input type="text" data-field="name" value="{{name}}" required>
   </div>
 
   <div class="form-group">
-    <label>{{localize "GINZZZUPORTRAITS.Locations.folder"}}</label>
+    <label>{{localize "TOM.Locations.subtitle"}}</label>
+    <input type="text" data-field="subtitle" value="{{subtitle}}" placeholder="{{localize "TOM.Locations.subtitlePlaceholder"}}">
+  </div>
+
+  <div class="form-group">
+    <label>{{localize "TOM.Locations.folder"}}</label>
     <select data-field="folder">
       {{#each folders}}
         <option value="{{id}}" {{#if selected}}selected{{/if}}>{{label}}</option>
@@ -28,13 +32,32 @@
     </select>
   </div>
 
+  <div class="form-group">
+    <label>{{localize "TOM.Locations.transition"}}</label>
+    <select data-field="transition">
+      {{#each transitions}}
+        <option value="{{id}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+      {{/each}}
+    </select>
+  </div>
+
+  <div class="form-group">
+    <label>{{localize "TOM.Locations.tags"}}</label>
+    <input type="text" data-field="tags" value="{{tags}}" placeholder="{{localize "TOM.Locations.tagsPlaceholder"}}">
+  </div>
+
   <label class="tom-loc-check">
     <input type="checkbox" data-field="outdoors" {{#if outdoors}}checked{{/if}}>
-    <span>{{localize "GINZZZUPORTRAITS.Locations.outdoors"}}</span>
+    <span>{{localize "TOM.Locations.outdoors"}}</span>
   </label>
 
-  <button type="button" data-tom="save">
+  <label class="tom-loc-check">
+    <input type="checkbox" data-field="showTitle" {{#if showTitle}}checked{{/if}}>
+    <span>{{localize "TOM.Locations.showTitle"}}</span>
+  </label>
+
+  <button type="submit" data-tom="save">
     <i class="fas fa-check"></i>
-    {{localize "GINZZZUPORTRAITS.Locations.save"}}
+    {{localize "TOM.Locations.save"}}
   </button>
-</div>
+</form>

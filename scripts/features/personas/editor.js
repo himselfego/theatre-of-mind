@@ -1,6 +1,24 @@
 import { MODULE_ID } from "../../core/constants.js";
-import { fileToSrc, nameFromPath, pickFile, t } from "./shared.js";
-import { createPersona, folderSelectOptions, getLibrary, getPersona, updatePersona } from "./store.js";
+import { getSetting } from "../../settings.js";
+import {
+  escapeHTML,
+  fileToSrc,
+  formatTags,
+  isVideoPath,
+  nameFromPath,
+  parseTags,
+  pickFile,
+  t
+} from "./shared.js";
+import {
+  createPersona,
+  folderSelectOptions,
+  getLibrary,
+  getPersona,
+  updatePersona
+} from "./store.js";
+import { PortraitCutoutApp } from "./cutout.js";
+import { disposeVideo } from "../../lib/media.js";
 
 const ApplicationV2 = foundry.applications.api.ApplicationV2;
 const HandlebarsApplicationMixin = foundry.applications.api.HandlebarsApplicationMixin;
@@ -8,7 +26,7 @@ const HandlebarsApplicationMixin = foundry.applications.api.HandlebarsApplicatio
 export class PersonaEditorApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     classes: ["tom-persona-editor"],
-    position: { width: 680, height: "auto" },
+    position: { width: 760, height: "auto" },
     window: { resizable: true }
   };
 
@@ -23,6 +41,7 @@ export class PersonaEditorApp extends HandlebarsApplicationMixin(ApplicationV2) 
     }, options, { inplace: false }));
     this.personaId = personaId;
     this.folderId = folderId || "";
+    this.previewMedia = "";
   }
 
   async _prepareContext(options) {
@@ -30,99 +49,341 @@ export class PersonaEditorApp extends HandlebarsApplicationMixin(ApplicationV2) 
     const library = getLibrary();
     const persona = this.personaId ? getPersona(this.personaId) : null;
     const folderId = persona ? (persona.folder || "") : this.folderId;
-    const boundActorUuid = persona?.boundActorUuid || "";
+    const actorUuid = persona?.actorUuid || "";
     const actors = (game.actors?.contents ?? []).map(actor => ({
       uuid: actor.uuid,
       name: actor.name,
-      selected: actor.uuid === boundActorUuid
+      selected: actor.uuid === actorUuid
     })).sort((a, b) => a.name.localeCompare(b.name, game.i18n.lang || undefined, { sensitivity: "base" }));
-    const boundFound = actors.some(actor => actor.uuid === boundActorUuid);
+    const boundFound = actors.some(actor => actor.uuid === actorUuid);
+
+    const looks = persona?.looks?.length
+      ? persona.looks.map(look => ({
+        id: look.id,
+        label: look.label || "",
+        media: look.media || "",
+        scale: look.scale ?? "",
+        isDefault: look.id === persona.defaultLookId
+      }))
+      : [{
+        id: foundry.utils.randomID(),
+        label: "",
+        media: "",
+        scale: "",
+        isDefault: true
+      }];
+
+    this.previewMedia = looks.find(l => l.isDefault)?.media || looks[0]?.media || "";
+
+    const isPlayer = persona?.role === "player";
+    const defaultRevealed = persona
+      ? (isPlayer || !!persona.nameRevealed)
+      : !getSetting("newPersonasUnknown", true);
+
     return {
       ...context,
       name: persona?.name ?? "",
-      image: persona?.image ?? "",
-      isPlayer: !!persona?.isPlayer,
-      boundActorUuid,
-      brokenBind: !!(boundActorUuid && !boundFound),
+      alias: persona?.alias ?? "",
+      nameRevealed: defaultRevealed,
+      isPlayer,
+      actorUuid,
+      brokenBind: !!(actorUuid && !boundFound),
       folders: folderSelectOptions(library, folderId),
       actors,
-      portraitHeightMultiplier: persona?.portraitHeightMultiplier ?? 1,
-      portraitBreathingMultiplier: persona?.portraitBreathingMultiplier ?? 1
+      scale: persona?.scale ?? 1,
+      breathing: persona ? persona.breathing !== false : true,
+      tags: formatTags(persona?.tags),
+      looks
     };
   }
 
   async _onRender(context, options) {
     await super._onRender(context, options);
     const root = this.element;
-    root.querySelector("[data-tom='pick-image']")?.addEventListener("click", event => {
+
+    root.querySelector("form")?.addEventListener("submit", event => {
       event.preventDefault();
-      const imageInput = root.querySelector("[data-field='image']");
-      pickFile({
-        type: "image",
-        current: imageInput.value,
-        callback: path => {
-          imageInput.value = path;
-          this._syncPreview(root);
-          const nameInput = root.querySelector("[data-field='name']");
-          if (path && !nameInput.value.trim()) nameInput.value = nameFromPath(path);
-        }
-      });
+      this._save(root);
     });
-    root.querySelector("[data-field='image']")?.addEventListener("change", () => this._syncPreview(root));
+
+    const actorSelect = root.querySelector("[data-field='actorUuid']");
+    const openSheetBtn = root.querySelector("[data-tom='open-sheet']");
+    const isPlayerInput = root.querySelector("[data-field='isPlayer']");
+    const nameRevealedInput = root.querySelector("[data-field='nameRevealed']");
+
+    const syncPlayerRevealState = () => {
+      if (!isPlayerInput || !nameRevealedInput) return;
+      if (isPlayerInput.checked) {
+        nameRevealedInput.checked = true;
+        nameRevealedInput.disabled = true;
+      } else {
+        nameRevealedInput.disabled = false;
+      }
+    };
+    isPlayerInput?.addEventListener("change", syncPlayerRevealState);
+    syncPlayerRevealState();
+
+    const syncSheetBtn = () => {
+      if (!openSheetBtn || !actorSelect) return;
+      const uuid = actorSelect.value;
+      const isBroken = !!actorSelect.selectedOptions?.[0]?.dataset?.broken;
+      openSheetBtn.hidden = !uuid;
+      openSheetBtn.disabled = !uuid || isBroken;
+    };
+    actorSelect?.addEventListener("change", () => {
+      syncSheetBtn();
+      const uuid = actorSelect.value;
+      if (!uuid) return;
+      const actor = (game.actors?.contents ?? []).find(item => item.uuid === uuid);
+      if (!actor) return;
+
+      const nameInput = root.querySelector("[data-field='name']");
+      if (nameInput && !nameInput.value.trim() && actor.name) {
+        nameInput.value = actor.name;
+      }
+
+      const actorImg = String(actor.img || "").trim();
+      const isDefaultIcon = !actorImg || actorImg.endsWith("mystery-man.svg");
+      if (!isDefaultIcon) {
+        const firstMediaInput = root.querySelector("[data-look-row] [data-look-field='media']");
+        if (firstMediaInput && !firstMediaInput.value.trim()) {
+          firstMediaInput.value = actorImg;
+          this._syncPreview(root, actorImg);
+          this._syncLookButtons(root.querySelector("[data-looks-list]"));
+        }
+      }
+    });
+    syncSheetBtn();
+
     root.querySelector("[data-tom='clear-bind']")?.addEventListener("click", event => {
       event.preventDefault();
-      const select = root.querySelector("[data-field='boundActorUuid']");
-      if (select) select.value = "";
+      if (actorSelect) {
+        actorSelect.value = "";
+        syncSheetBtn();
+      }
     });
-    root.querySelector("[data-tom='open-sheet']")?.addEventListener("click", async event => {
+
+    openSheetBtn?.addEventListener("click", async event => {
       event.preventDefault();
-      const uuid = root.querySelector("[data-field='boundActorUuid']")?.value;
+      const uuid = actorSelect?.value;
       if (!uuid) return;
       const actor = await fromUuid(uuid);
       actor?.sheet?.render(true);
     });
-    root.querySelectorAll("input[type='range'][data-field]").forEach(range => {
-      const number = root.querySelector(`input[data-sync='${range.dataset.field}']`);
-      range.addEventListener("input", () => { if (number) number.value = range.value; });
-      number?.addEventListener("input", () => { range.value = number.value; });
+
+    const range = root.querySelector("input[type='range'][data-field='scale']");
+    const num = root.querySelector("input[data-sync='scale']");
+    range?.addEventListener("input", () => { if (num) num.value = range.value; });
+    num?.addEventListener("input", () => { if (range) range.value = num.value; });
+
+    // Looks list delegation
+    const looksList = root.querySelector("[data-looks-list]");
+    looksList?.addEventListener("click", event => {
+      const row = event.target.closest("[data-look-row]");
+      if (!row) return;
+
+      if (event.target.closest("[data-tom='pick-look-media']")) {
+        event.preventDefault();
+        const input = row.querySelector("[data-look-field='media']");
+        pickFile({
+          type: "imagevideo",
+          current: input.value,
+          callback: path => {
+            input.value = path;
+            this._syncPreview(root, path);
+            this._syncLookButtons(looksList);
+            const nameInput = root.querySelector("[data-field='name']");
+            if (path && !nameInput.value.trim()) nameInput.value = nameFromPath(path);
+          }
+        });
+        return;
+      }
+
+      if (event.target.closest("[data-tom='cutout-look']")) {
+        event.preventDefault();
+        const input = row.querySelector("[data-look-field='media']");
+        const mediaPath = input?.value.trim() || "";
+        if (!mediaPath) return ui.notifications.warn(t("needImage"));
+        if (isVideoPath(mediaPath)) return ui.notifications.warn(t("cutoutOnlyImages"));
+        new PortraitCutoutApp({
+          mediaPath,
+          onApplied: newPath => {
+            input.value = newPath;
+            this._syncPreview(root, newPath);
+            this._syncLookButtons(looksList);
+          }
+        }).render({ force: true });
+        return;
+      }
+
+      if (event.target.closest("[data-tom='remove-look']")) {
+        event.preventDefault();
+        const rows = looksList.querySelectorAll("[data-look-row]");
+        if (rows.length <= 1) return;
+        const wasDefault = row.querySelector("[data-look-default]")?.checked;
+        row.remove();
+        if (wasDefault) {
+          const firstRadio = looksList.querySelector("[data-look-default]");
+          if (firstRadio) firstRadio.checked = true;
+        }
+        this._syncLookButtons(looksList);
+        const activeMedia = looksList.querySelector("[data-look-default]:checked")
+          ?.closest("[data-look-row]")
+          ?.querySelector("[data-look-field='media']")?.value || "";
+        this._syncPreview(root, activeMedia);
+        return;
+      }
+
+      if (event.target.closest("[data-look-default]") || event.target.closest("[data-tom='preview-look']")) {
+        const media = row.querySelector("[data-look-field='media']")?.value.trim() || "";
+        this._syncPreview(root, media);
+      }
     });
-    root.querySelector("[data-tom='save']")?.addEventListener("click", event => {
+
+    looksList?.addEventListener("change", event => {
+      const input = event.target.closest("[data-look-field='media']");
+      if (input) {
+        this._syncPreview(root, input.value.trim());
+        this._syncLookButtons(looksList);
+      }
+    });
+
+    root.querySelector("[data-tom='add-look']")?.addEventListener("click", event => {
       event.preventDefault();
-      this._save(root);
+      if (!looksList) return;
+      const id = foundry.utils.randomID();
+      const row = document.createElement("div");
+      row.className = "tom-look-row";
+      row.dataset.lookRow = id;
+      row.innerHTML = this._lookRowHTML(id);
+      looksList.appendChild(row);
+      this._syncLookButtons(looksList);
+      row.querySelector("[data-look-field='label']")?.focus();
     });
-    this._syncPreview(root);
+
+    this._syncLookButtons(looksList);
+    this._syncPreview(root, this.previewMedia);
   }
 
-  _syncPreview(root) {
-    const path = root.querySelector("[data-field='image']")?.value.trim() || "";
-    const img = root.querySelector("[data-preview] img");
+  async close(options) {
+    disposeVideo(this.element);
+    return super.close(options);
+  }
+
+  _lookRowHTML(id) {
+    return `
+      <label class="tom-look-default" title="${escapeHTML(t("lookDefault"))}">
+        <input type="radio" name="defaultLook" value="${escapeHTML(id)}" data-look-default>
+      </label>
+      <input type="text" data-look-field="label" placeholder="${escapeHTML(t("lookLabelPlaceholder"))}" value="">
+      <div class="tom-persona-file tom-look-media">
+        <input type="text" data-look-field="media" placeholder="${escapeHTML(t("mediaPlaceholder"))}" value="">
+        <button type="button" data-tom="pick-look-media" title="${escapeHTML(t("image"))}">
+          <i class="fas fa-file-image"></i>
+        </button>
+        <button type="button" data-tom="cutout-look" title="${escapeHTML(t("cutout"))}" disabled>
+          <i class="fas fa-scissors"></i>
+        </button>
+      </div>
+      <input type="number" class="tom-look-scale" data-look-field="scale" min="0.4" max="1.6" step="0.05" placeholder="1.0" title="${escapeHTML(t("lookScaleHint"))}" value="">
+      <button type="button" class="tom-look-remove" data-tom="remove-look" title="${escapeHTML(t("delete"))}">
+        <i class="fas fa-times"></i>
+      </button>
+    `;
+  }
+
+  _syncLookButtons(looksList) {
+    if (!looksList) return;
+    const rows = looksList.querySelectorAll("[data-look-row]");
+    const single = rows.length <= 1;
+    rows.forEach(row => {
+      const btn = row.querySelector("[data-tom='remove-look']");
+      if (btn) btn.disabled = single;
+      const cutBtn = row.querySelector("[data-tom='cutout-look']");
+      if (cutBtn) {
+        const media = row.querySelector("[data-look-field='media']")?.value.trim() || "";
+        cutBtn.disabled = !media || isVideoPath(media);
+      }
+    });
+  }
+
+  _syncPreview(root, path) {
+    const preview = root.querySelector("[data-preview]");
     const empty = root.querySelector("[data-preview-empty]");
-    if (!img) return;
-    if (path) {
-      img.src = fileToSrc(path);
-      img.hidden = false;
-      if (empty) empty.hidden = true;
-    } else {
-      img.removeAttribute("src");
-      img.hidden = true;
+    if (!preview) return;
+    disposeVideo(preview);
+    preview.querySelectorAll("img, video").forEach(el => el.remove());
+
+    const trimmed = String(path || "").trim();
+    if (!trimmed) {
       if (empty) empty.hidden = false;
+      return;
+    }
+
+    if (empty) empty.hidden = true;
+    const src = fileToSrc(trimmed);
+    if (isVideoPath(trimmed)) {
+      const video = document.createElement("video");
+      video.src = src;
+      video.muted = true;
+      video.loop = true;
+      video.playsInline = true;
+      video.autoplay = true;
+      video.disablePictureInPicture = true;
+      preview.prepend(video);
+      video.play().catch(() => {});
+    } else {
+      const img = document.createElement("img");
+      img.src = src;
+      img.alt = "";
+      preview.prepend(img);
     }
   }
 
   async _save(root) {
     const name = root.querySelector("[data-field='name']")?.value.trim() || "";
-    const image = root.querySelector("[data-field='image']")?.value.trim() || "";
     if (!name) return ui.notifications.warn(t("needName"));
-    if (!image) return ui.notifications.warn(t("needImage"));
+
+    const lookRows = Array.from(root.querySelectorAll("[data-look-row]"));
+    let defaultLookId = "";
+    const looks = [];
+    for (const row of lookRows) {
+      const id = row.dataset.lookRow || foundry.utils.randomID();
+      const label = row.querySelector("[data-look-field='label']")?.value.trim() || "";
+      const media = row.querySelector("[data-look-field='media']")?.value.trim() || "";
+      const scaleText = row.querySelector("[data-look-field='scale']")?.value.trim() || "";
+      const scaleNum = scaleText ? Number(scaleText) : null;
+      const isDefault = !!row.querySelector("[data-look-default]")?.checked;
+      if (!media) continue;
+      if (isDefault) defaultLookId = id;
+      looks.push({
+        id,
+        label,
+        media,
+        scale: Number.isFinite(scaleNum) && scaleNum > 0 ? scaleNum : null
+      });
+    }
+
+    if (!looks.length) return ui.notifications.warn(t("needImage"));
+    if (!defaultLookId || !looks.some(l => l.id === defaultLookId)) {
+      defaultLookId = looks[0].id;
+    }
+
+    const scaleInput = Number(root.querySelector("input[data-sync='scale']")?.value ?? 1);
     const payload = {
       name,
-      image,
+      alias: root.querySelector("[data-field='alias']")?.value.trim() || "",
+      nameRevealed: !!root.querySelector("[data-field='nameRevealed']")?.checked,
       folder: root.querySelector("[data-field='folder']")?.value || "",
-      isPlayer: !!root.querySelector("[data-field='isPlayer']")?.checked,
-      boundActorUuid: root.querySelector("[data-field='boundActorUuid']")?.value || "",
-      portraitHeightMultiplier: Number(root.querySelector("[data-field='portraitHeightMultiplier']")?.value ?? 1),
-      portraitBreathingMultiplier: Number(root.querySelector("[data-field='portraitBreathingMultiplier']")?.value ?? 1)
+      role: root.querySelector("[data-field='isPlayer']")?.checked ? "player" : "npc",
+      actorUuid: root.querySelector("[data-field='actorUuid']")?.value || "",
+      scale: Number.isFinite(scaleInput) && scaleInput > 0 ? scaleInput : 1,
+      breathing: !!root.querySelector("[data-field='breathing']")?.checked,
+      tags: parseTags(root.querySelector("[data-field='tags']")?.value || ""),
+      defaultLookId,
+      looks
     };
+
     if (this.personaId) {
       await updatePersona(this.personaId, payload);
       ui.notifications.info(t("saved"));

@@ -1,6 +1,7 @@
 import { MODULE_ID } from "../../core/constants.js";
+import { getSetting } from "../../settings.js";
 import { t } from "./shared.js";
-import { createMany, folderPathLabel, getLibrary } from "./store.js";
+import { allPersonaMediaPaths, createMany, folderPathLabel, getLibrary } from "./store.js";
 import {
   applyBulkListFlags,
   bindBulkChrome,
@@ -13,10 +14,11 @@ import {
   paintBulkList,
   rebuildFolderSuggestions,
   resolveTargetFolder,
+  setAllBulkIncluded,
   stripRowHTML,
   viewImportTree
 } from "../../lib/libraryBulk.js";
-import { normPath } from "../../lib/sharedUi.js";
+import { disposeVideo, normPath } from "../../lib/sharedUi.js";
 
 const ApplicationV2 = foundry.applications.api.ApplicationV2;
 const HandlebarsApplicationMixin = foundry.applications.api.HandlebarsApplicationMixin;
@@ -59,6 +61,7 @@ export class BulkPersonaCreatorApp extends HandlebarsApplicationMixin(Applicatio
       showNames: this.showNames,
       showDuplicates: this.showDuplicates,
       targetFolderText: this.targetFolderText,
+      showOutdoorsTools: false,
       labels: bulkLabels(t),
       folders: library.folders.map(folder => ({
         id: folder.id,
@@ -75,6 +78,11 @@ export class BulkPersonaCreatorApp extends HandlebarsApplicationMixin(Applicatio
     this._paintList();
   }
 
+  async close(options) {
+    disposeVideo(this.element);
+    return super.close(options);
+  }
+
   _rebuildSuggestions() {
     rebuildFolderSuggestions(this.root, getLibrary());
   }
@@ -87,7 +95,7 @@ export class BulkPersonaCreatorApp extends HandlebarsApplicationMixin(Applicatio
     try {
       this.rawTree = await browseImageTree(this.source, this.folderPath, {
         subfolders: this.importSubfolders,
-        usedPaths: new Set(getLibrary().personas.map(persona => normPath(persona.image)))
+        usedPaths: new Set(allPersonaMediaPaths().map(normPath))
       });
     } catch (error) {
       console.error(error);
@@ -110,10 +118,7 @@ export class BulkPersonaCreatorApp extends HandlebarsApplicationMixin(Applicatio
   }
 
   _setIncluded(on) {
-    this.root.querySelectorAll("[data-include]:not(.is-duplicate), [data-folder-include]").forEach(el => {
-      el.dataset.checked = on ? "1" : "0";
-      el.classList.toggle("is-checked", on);
-    });
+    setAllBulkIncluded(this.root, on);
   }
 
   async _commit() {
@@ -134,15 +139,21 @@ export class BulkPersonaCreatorApp extends HandlebarsApplicationMixin(Applicatio
       ({ folders, folderMap } = collectImportFolders(this.root, this._viewTree(), library));
     }
 
-    const personas = strips.map(strip => ({
-      id: foundry.utils.randomID(),
-      name: strip.dataset.name,
-      image: strip.dataset.file,
-      folder: dumpId || folderMap[strip.dataset.folderId] || ""
-    }));
+    const defaultRevealed = !getSetting("newPersonasUnknown", true);
+    const personas = strips.map(strip => {
+      const lookId = foundry.utils.randomID();
+      return {
+        id: foundry.utils.randomID(),
+        name: strip.dataset.name,
+        nameRevealed: defaultRevealed,
+        folder: dumpId || folderMap[strip.dataset.folderId] || "",
+        defaultLookId: lookId,
+        looks: [{ id: lookId, label: "", media: strip.dataset.file, scale: null }]
+      };
+    });
 
-    this.close();
     await createMany({ folders, personas });
+    this.close();
     ui.notifications.info(t("imported"));
   }
 

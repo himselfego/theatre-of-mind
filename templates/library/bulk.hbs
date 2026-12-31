@@ -31,6 +31,10 @@
         {{labels.showDuplicates}}
       </label>
       <div class="tom-lib-bulk-select">
+        {{#if showOutdoorsTools}}
+          <button type="button" data-tom="all-outdoors" title="{{labels.allOutdoors}}"><i class="fas fa-tree"></i></button>
+          <button type="button" data-tom="all-indoors" title="{{labels.allIndoors}}"><i class="fas fa-house"></i></button>
+        {{/if}}
         <button type="button" data-tom="select-all" title="{{labels.selectAll}}"><i class="fas fa-check"></i></button>
         <button type="button" data-tom="select-none" title="{{labels.deselectAll}}"><i class="fas fa-xmark"></i></button>
       </div>

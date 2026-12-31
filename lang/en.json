@@ -1,92 +1,135 @@
 {
   "I18N.LANGUAGE": "English",
-  "I18N.MAINTAINERS": "@tposney",
-  "GINZZZUPORTRAITS": {
-    "showPanelUI": "Show Characters Panel",
-    "hidePanelUI": "Hide Characters Panel",
-    "searchNPC": "Search NPC...",
-    "displaySrc": "Source:",
-    "allFolders": "(all folders)",
-    "hideAllPortraits": "Hide all portraits",
-    "Effects": {
-      "tab": "Effects",
-      "target": "For:",
-      "targetAll": "Everyone",
-      "clear": "Clear all effects",
-      "onlyFor": "Only for: {name}",
-      "notOnStage": "Effects work only on the theatre scene",
-      "keybinding": "Effect: {name}",
-      "flash": "Flash",
-      "shake": "Shake",
-      "heart": "Heartbeat",
-      "glitch": "Glitch",
-      "curtain": "Curtain",
-      "frenzy": "Frenzy",
-      "rot": "Rötschreck",
-      "memory": "Memory",
-      "freeze": "Freeze"
+  "TOM": {
+    "Stage": {
+      "focus": "Focus on speaker (or click portrait)",
+      "looks": "Switch look / outfit",
+      "lookNumber": "Look {index}",
+      "closeup": "Close-up",
+      "backstage": "Send to background (depth)",
+      "silhouette": "Silhouette (???)",
+      "revealName": "Reveal real name to players",
+      "hideName": "Hide real name from players",
+      "openSheet": "Open Foundry sheet",
+      "editPersona": "Edit persona",
+      "remove": "Remove from stage",
+      "gmRealName": "GM: {name}",
+      "dimPortraits": "Dim portraits",
+      "showPortraits": "Show portraits"
     },
-    "PortraitToolbar": {
-      "None": "Clear emotion",
-      "Joy": "Joy",
-      "Sad": "Sadness",
-      "Anger": "Anger",
-      "Fear": "Fear",
-      "Love": "Love",
-      "Hurt": "Hurt",
-      "Tired": "Tired",
-      "portraitSettings": "Portrait Settings"
+    "Dock": {
+      "pillTitle": "Theatre",
+      "onStageCount": "{count} on stage",
+      "tabPersonas": "Personas",
+      "tabLocations": "Locations",
+      "search": "Search...",
+      "keepCast": "Keep cast",
+      "keepCastHint": "Do not clear portraits when switching locations (or hold Shift while clicking)",
+      "openLibrary": "Open library",
+      "undo": "Undo last clear",
+      "collapse": "Collapse dock",
+      "castChipHint": "Click to focus · × to remove",
+      "removeFromStage": "Remove from stage",
+      "sheetBoundHint": "Bound to Foundry sheet (Shift + right-click to open)",
+      "noMatches": "Nothing matches the filter",
+      "unknownHint": "Name not yet revealed to players",
+      "cardQuickHint": "Alt + click — silhouette ??? · Shift + click — pick look",
+      "looksLaunchHint": "Enter stage directly in a chosen look",
+      "launchLook": "Show: {look}",
+      "launchSilhouette": "Show as silhouette (???)",
+      "launchBackstage": "Show in background"
     },
-    "PortraitConfig": {
-      "portraitHeightMultiplier": "Portrait Height Multiplier",
-      "portraitBreathingMultiplier": "Breathing animation speed multiplier"
+    "Curtain": {
+      "label": "Curtain",
+      "buttonHint": "Close or open the curtain (hides the stage from players while preparing)",
+      "banner": "CURTAIN CLOSED — players see a black screen (click to open)",
+      "openHint": "Click to open the curtain",
+      "notOnStage": "Curtain works only on the theatre scene",
+      "keybinding": "Curtain: open / close"
     },
-    "Keybindings": {
-      "keepDragPosition": {
-        "name": "Portrait drag: keep manual position",
-        "hint": "Hold while releasing a dragged portrait to keep its manual position, scale, and tilt. Default: Shift."
+    "SettingsGroups": {
+      "client": {
+        "title": "Personal client options",
+        "hint": "Preferences applied only on your screen."
       },
-      "transformDrag": {
-        "name": "Portrait drag: scale and rotate",
-        "hint": "Hold while dragging to scale with vertical movement and rotate with horizontal movement. Default: Alt."
+      "stage": {
+        "title": "Theatre stage",
+        "hint": "World-wide portrait presentation, camera zoom, NPC reveal, and locations."
       },
-      "portraitActionModifier": {
-        "name": "Portrait: action modifier",
-        "hint": "Hold while left-clicking a portrait to hide it. Default: Ctrl / Cmd."
+      "typography": {
+        "title": "Titles and font",
+        "hint": "Shared display font for portrait names and the location title."
       }
     },
     "Settings": {
       "hidePortraits": {
-        "name": "Do not display portraits",
-        "hint": "If enabled, you will not see any character portraits."
+        "name": "Hide portraits completely",
+        "hint": "Do not render any character portraits on this client."
       },
-      "gmForcePortraitHeight": {
-        "name": "Force one portrait height for all players",
-        "hint": "If enabled, the world height below is used for every client instead of each player's personal portrait height."
-      },
-      "gmPortraitHeight": {
-        "name": "Portrait height forced by GM",
-        "hint": "Used only when the forced height option is enabled. 0 = bottom strip, 1 = full height."
-      },
-      "portraitHeight": {
-        "name": "Portrait height on this client",
-        "hint": "Personal portrait height for this client. 0 = bottom strip, 1 = full height. Ignored when the GM forces a world height."
-      },
-      "portraitBottomOffset": {
-        "name": "Bottom Offset (px)",
-        "hint": "How many pixels to lift the portraits above the bottom of the screen. Portrait height is recalculated based on the remaining screen height."
-      },
-      "portraitNameVertical": {
-        "name": "Portrait: name badge vertical position",
-        "hint": "Vertical position of the name badge on the portrait (0 — top, 100 — bottom)."
+      "performanceMode": {
+        "name": "Performance mode",
+        "hint": "Disables backdrop blur effects on this client for smoother rendering."
       },
       "portraitNameFontSize": {
-        "name": "Portrait: name font size",
-        "hint": "Font size of the name badge on portraits (in pixels)."
+        "name": "Portrait name font size (px)",
+        "hint": "Font size of character names on portraits."
+      },
+      "locationTitleTopOffset": {
+        "name": "Location title: top offset (px)",
+        "hint": "Distance from the top of the screen for the location title. Increase if another module overlaps it."
+      },
+      "portraitHeight": {
+        "name": "Portrait height",
+        "hint": "Portion of screen height used by portraits (0.45 – 0.95). Individual persona scale multiplies this value."
+      },
+      "portraitNamesMode": {
+        "name": "Portrait name visibility",
+        "hint": "Show character names on hover/focus, always, or never.",
+        "hover": "On hover & focus",
+        "always": "Always",
+        "none": "Never"
+      },
+      "newPersonasUnknown": {
+        "name": "New NPCs enter as unknown",
+        "hint": "Newly created and bulk-imported NPCs hide their real name (showing their alias or \"???\") until revealed by the GM."
+      },
+      "cameraFocusZoom": {
+        "name": "Smooth camera zoom on focus",
+        "hint": "Gently zooms and pans the scene and portraits toward the focused speaker."
+      },
+      "portraitFocusBlur": {
+        "name": "Blur background on speaker focus",
+        "hint": "Softly blurs and vignettes the location background while a speaker is focused."
+      },
+      "portraitBreathingEnabled": {
+        "name": "Subtle portrait breathing",
+        "hint": "Adds a barely noticeable idle breathing motion to static portraits. Can also be disabled per persona."
+      },
+      "portraitGrounding": {
+        "name": "Soft portrait bottom fade",
+        "hint": "Gently fades the bottom 8% of portraits to remove harsh waist cut-off edges."
+      },
+      "playerDimButton": {
+        "name": "Player portrait dim button",
+        "hint": "Shows a button on the theatre stage letting players temporarily dim portraits."
+      },
+      "locationTransition": {
+        "name": "Default location transition",
+        "hint": "Transition effect when switching locations (can be overridden per location).",
+        "wind": "Wind",
+        "fade": "Fade",
+        "cut": "Instant cut"
+      },
+      "locationTitleMode": {
+        "name": "Location title display",
+        "hint": "Keep the location title visible, fade it out after 6 seconds, or hide it.",
+        "always": "Always",
+        "autoHide": "Auto-hide (6 sec)",
+        "hidden": "Hidden"
       },
       "displayFont": {
         "name": "Display font",
-        "hint": "Typeface for portrait names and the location title. Presets include Cyrillic. Custom uses the CSS font-family below.",
+        "hint": "Typeface for portrait names and the location title. Presets support Cyrillic; Google Fonts loads only the chosen preset.",
         "option.cormorant": "Cormorant Garamond",
         "option.prata": "Prata",
         "option.yeseva": "Yeseva One",
@@ -100,215 +143,10 @@
       "displayFontCustom": {
         "name": "Custom font-family",
         "hint": "Used when Display font is Custom. Example: \"Palatino Linotype\", Palatino, serif"
-      },
-      "locationTitleTopOffset": {
-        "name": "Location title: top offset (px)",
-        "hint": "How far the location title sits from the top of the screen. Increase this if another module covers it."
-      },
-      "portraitNamesAlwaysVisible": {
-        "name": "Portraits: name visibility",
-        "hint": "Controls how character names are shown on portraits: never, on hover, or always.",
-        "option.none": "Do not show names",
-        "option.hover": "Show on hover",
-        "option.always": "Always show"
-      },
-      "visualNovelMode": {
-        "name": "Visual novel mode",
-        "hint": "If enabled, portrait will fit the screen from bottom to top."
-      },
-      "resizeToFit": {
-        "name": "Portraits: resize to fit all portraits",
-        "hint": "If enabled, portraits will be resized to fit within their containers."
-      },
-      "adjustForSidebar": {
-        "name": "Portraits: account for sidebar width",
-        "hint": "If enabled, portrait layout will consider the sidebar width."
-      },
-      "portraitToneEnabled": {
-        "name": "Portraits: adjust brightness/contrast based on scene darkness",
-        "hint": "If enabled, portrait tones will adjust based on scene darkness."
-      },
-      "portraitToneStrength": {
-        "name": "Portraits: adjustment strength (0..1)",
-        "hint": "0 - no changes, 1 - maximum noticeable correction"
-      },
-      "portraitFocusHighlightStrength": {
-        "name": "Portraits: Focus Brightness (0..1)",
-        "hint": "0 — no change, 1 — most noticeable correction"
-      },
-      "portraitShadowDimStrength": {
-        "name": "Portraits: Shadow Depth (0..1)",
-        "hint": "0 — no change, 1 — most noticeable correction"
-      },
-      "portraitBreathingEnabled": {
-        "name": "Portraits: breathing animation",
-        "hint": "Adds a barely noticeable idle breathing motion to displayed portraits."
-      },
-      "portraitBreathingStrength": {
-        "name": "Portrait breathing: strength",
-        "hint": "How visible the breathing motion is. Lower values are calmer."
-      },
-      "portraitBreathingDurationMs": {
-        "name": "Portrait breathing: cycle duration (ms)",
-        "hint": "How long one breathing cycle lasts in milliseconds."
-      },
-      "portraitDragAnimate": {
-        "name": "Animate portrait dragging",
-        "hint": "If enabled, other clients see the live drag movement. If disabled, only the final portrait swap is synchronized and animated."
-      },
-      "portraitDragResetOnRelease": {
-        "name": "Reset position on release",
-        "hint": "When enabled, portraits return to their automatic position unless the configured keep-position key is held on release. When disabled, portraits keep their manual position, scale, and tilt; hold that key on release or double-click the portrait to reset them."
-      },
-      "portraitDragMinScale": {
-        "name": "Portrait drag: minimum scale",
-        "hint": "Lowest portrait scale allowed while scaling during drag."
-      },
-      "portraitDragMaxScale": {
-        "name": "Portrait drag: maximum scale",
-        "hint": "Highest portrait scale allowed while scaling during drag."
-      },
-      "portraitDragMinTiltDeg": {
-        "name": "Portrait drag: left rotation limit",
-        "hint": "Minimum rotation in degrees while rotating during drag. Negative values tilt left."
-      },
-      "portraitDragMaxTiltDeg": {
-        "name": "Portrait drag: right rotation limit",
-        "hint": "Maximum rotation in degrees while rotating during drag. Positive values tilt right."
-      },
-      "emotionPanelVisibility": {
-        "name": "Emotion Panel Visibility",
-        "hint": "Controls who can see the emotion panel when hovering over a portrait.",
-        "none": "No one",
-        "gm": "GM only"
-      },
-      "portraitUIToggleVisibility": {
-        "name": "Portrait UI Toggle Button Visibility",
-        "hint": "Controls who can see the portrait UI toggle button.",
-        "all": "Show to everyone",
-        "players": "Show to players only",
-        "gm": "Show to GM only",
-        "none": "Hide from everyone"
-      },
-      "emotionPanelScale": {
-        "name": "Emotion Panel Scale",
-        "hint": "Adjusts the overall size of the emotion panel (icon scale)."
-      },
-      "emotionPanelPosition": {
-        "name": "Emotion Panel Position",
-        "hint": "Choose where the emotion panel appears relative to the portrait.",
-        "top": "Top",
-        "left": "Left",
-        "right": "Right"
-      },
-      "emotionColorIntensity": {
-        "name": "Emotion Color Intensity",
-        "hint": "0 - no color changes from emotions, 1 - full (default)"
-      },
-      "emotionImageTransitionMs": {
-        "name": "Portrait image transition speed",
-        "hint": "Duration of the image transition animation for emotions (in milliseconds). 0 means no animation."
-      },
-      "portraitFadeMs": {
-        "name": "Portraits: fade-in duration (ms)",
-        "hint": "Duration in milliseconds for portrait fade-in animation."
-      },
-      "portraitMoveMs": {
-        "name": "Portraits: movement duration (ms)",
-        "hint": "Duration in milliseconds for portrait movement animation."
-      },
-      "portraitEasing": {
-        "name": "Portraits: easing type",
-        "hint": "CSS timing-function: e.g., 'ease', 'ease-out', 'ease-in-out' or cubic-bezier(0.22,1,0.36,1)."
-      },
-      "portraitBlurEnabled": {
-        "name": "Portraits: enable background blur",
-        "hint": "If enabled, the background will blur when portraits are displayed."
-      },
-      "portraitBlurStrength": {
-        "name": "Portraits: blur strength (px)",
-        "hint": "Strength of the blur effect applied to the background (1-30 pixels)."
-      },
-      "portraitBlurSpeed": {
-        "name": "Portraits: blur animation speed (ms)",
-        "hint": "Duration of the blur fade-in animation in milliseconds."
-      },
-      "portraitFocusBlurEnabled": {
-        "name": "Portraits: enable focus blur",
-        "hint": "If enabled, dimmed portraits will be blurred when a portrait has focus."
-      },
-      "portraitFocusBlurStrength": {
-        "name": "Portraits: focus blur strength (px)",
-        "hint": "Strength of the blur effect applied to dimmed portraits when focus is active (1-30 pixels)."
-      },
-      "portraitFocusPortraitBlurEnabled": {
-        "name": "Portraits: enable blur for unfocused portraits",
-        "hint": "If enabled, portraits that are not in focus will be blurred."
-      },
-      "portraitFocusPortraitBlurStrength": {
-        "name": "Portraits: unfocused blur strength (px)",
-        "hint": "Strength of the blur effect applied to unfocused portraits (1-30 pixels)."
-      },
-      "npcDockWidth": {
-        "name": "NPC Dock: panel width",
-        "hint": "Width of the NPC dock panel in viewport width units (e.g., 40 = 40vw)."
-      },
-      "npcDockRows": {
-        "name": "NPC Dock: NPC rows",
-        "hint": "How many NPC rows to show in the dock. Increasing this value also increases the panel height."
-      },
-      "effectsCalm": {
-        "name": "Effects without flashes and shaking",
-        "hint": "Turns off the flash, shake and glitch on this client and stops the frenzy from pulsing. For anyone bothered by sudden effects. The same happens when the system asks to reduce motion."
-      },
-      "performanceMode": {
-        "name": "Performance mode",
-        "hint": "Disables background and panel blur effects on this client to improve performance."
-      },
-      "showActivePortraits": {
-        "name": "NPC Dock: show active portraits mini dock",
-        "hint": "Shows the row of small active portrait circles above the NPC dock."
-      }
-    },
-    "SettingsGroups": {
-      "quick": {
-        "title": "Quick client options",
-        "hint": "Personal switches that affect only how this client sees the module."
-      },
-      "performance": {
-        "title": "Performance",
-        "hint": "Optional visual work that can be turned off on this client."
-      },
-      "npcDock": {
-        "title": "Dock layout",
-        "hint": "Controls the dock width, row count, and the active portraits mini-dock."
-      },
-      "portraitLayout": {
-        "title": "Portrait layout and size",
-        "hint": "Controls how portraits fit on screen, where name badges appear, and whether the GM overrides player sizing."
-      },
-      "typography": {
-        "title": "Titles and type",
-        "hint": "Shared typeface for portrait names and the location title on stage."
-      },
-      "portraitVisuals": {
-        "title": "Portrait visuals and animation",
-        "hint": "Brightness, focus, blur, movement, and transition timing."
-      },
-      "access": {
-        "title": "UI buttons",
-        "hint": "Who sees the button that hides the portrait UI."
-      },
-      "emotions": {
-        "title": "Emotions",
-        "hint": "Controls the emotion panel, emotion color strength, and portrait image transitions."
       }
     },
     "Locations": {
-      "open": "Theatre locations",
-      "tabScene": "Scene",
       "tabLibrary": "Locations",
-      "openLibrary": "Location library",
       "pickerTitle": "Theatre locations",
       "editorTitle": "Location",
       "editorTitleCreate": "New location",
@@ -322,15 +160,29 @@
       "createLocation": "Create location",
       "createFolder": "Create folder",
       "createBulk": "Bulk create",
+      "exportJson": "Export",
+      "importJson": "Import",
+      "importInvalid": "Invalid library JSON file",
+      "importDone": "Imported: {added} new, {updated} updated",
       "rootFolder": "Unfiled",
       "allLocations": "All locations",
       "emptyGallery": "No locations",
       "name": "Name",
-      "image": "Image",
+      "subtitle": "Subtitle",
+      "subtitlePlaceholder": "Optional district or caption",
+      "image": "Image / Video",
+      "mediaPlaceholder": "Path to .webp, .png, .jpg, .webm...",
       "folder": "Folder",
-      "outdoors": "Outdoors",
+      "transition": "Transition",
+      "transitionDefault": "World default",
+      "tags": "Tags",
+      "tagsPlaceholder": "Elysium, Night, Port...",
+      "outdoors": "Outdoors (show scene weather)",
+      "showTitle": "Show title on stage",
       "indoor": "Indoors",
       "outdoor": "Outdoors",
+      "allOutdoors": "Mark all outdoors",
+      "allIndoors": "Mark all indoors",
       "save": "Save",
       "edit": "Edit",
       "delete": "Delete",
@@ -342,7 +194,7 @@
       "renameFolder": "Rename folder",
       "folderName": "Folder name",
       "needName": "Name is required",
-      "needImage": "Image is required",
+      "needImage": "Image or video is required",
       "needFolderName": "Folder name is required",
       "created": "Location created",
       "saved": "Saved",
@@ -351,7 +203,7 @@
       "noneSelected": "Nothing selected",
       "browseFolder": "Choose folder",
       "browseFailed": "Could not read folder",
-      "folderPath": "Image folder",
+      "folderPath": "Media folder",
       "importSubfolders": "Include files in subfolders",
       "ignoreSourceFolder": "Don't create the source folder",
       "showNames": "Names only",
@@ -360,13 +212,13 @@
       "deselectAll": "Deselect all",
       "targetFolder": "Place into folder",
       "targetMissing": "That folder is not in the library",
-      "duplicate": "This image is already in the library",
-      "noImages": "No matching images in this folder",
-      "previewEmpty": "Choose an image",
+      "duplicate": "This file is already in the library",
+      "noImages": "No matching images or videos in this folder",
+      "previewEmpty": "Choose an image or video",
       "bulkImport": "Import",
       "bulkList": "Locations",
       "bulkSettings": "Create",
-      "bulkEmpty": "Choose a folder of images",
+      "bulkEmpty": "Choose a folder of images or videos",
       "importConfirm": "Create selected",
       "clearLocation": "Clear location",
       "noTheatreScene": "Theatre scene not found",
@@ -374,7 +226,6 @@
     },
     "Personas": {
       "tabPersonas": "Personas",
-      "openLibrary": "Persona library",
       "pickerTitle": "Personas",
       "editorTitle": "Persona",
       "editorTitleCreate": "New persona",
@@ -388,18 +239,61 @@
       "createPersona": "Create persona",
       "createFolder": "Create folder",
       "createBulk": "Bulk create",
+      "exportJson": "Export",
+      "importJson": "Import",
+      "importInvalid": "Invalid library JSON file",
+      "importDone": "Imported: {added} new, {updated} updated",
       "rootFolder": "Unfiled",
       "allPersonas": "All personas",
       "emptyGallery": "No personas",
       "name": "Name",
-      "image": "Image",
+      "alias": "Alias for players",
+      "aliasPlaceholder": "If empty, players see \"???\" until revealed",
+      "nameRevealed": "Name known to players",
+      "image": "Image / Video",
+      "mediaPlaceholder": "Path to .webp, .png, .webm...",
       "folder": "Folder",
+      "tags": "Tags",
+      "tagsPlaceholder": "Ventrue, Camarilla, Elysium...",
       "isPlayer": "Player",
+      "breathing": "Breathing",
+      "scale": "Portrait scale",
       "boundActor": "Foundry sheet",
       "boundActorNone": "No sheet",
       "boundActorMissing": "Sheet missing",
       "clearBind": "Clear binding",
       "openSheet": "Open sheet",
+      "looks": "Portraits / Looks",
+      "lookLabel": "Label",
+      "lookLabelPlaceholder": "Default / Suit / Wounded",
+      "lookScale": "Scale",
+      "lookScaleHint": "Optional scale override for this look",
+      "lookDefault": "Default look",
+      "addLook": "Add look",
+      "looksCount": "{count} looks",
+      "cutout": "Remove solid background",
+      "cutoutTitle": "Portrait background cutout",
+      "cutoutBgChecker": "Checker",
+      "cutoutBgDark": "Dark",
+      "cutoutBgLight": "Light",
+      "cutoutOriginal": "Original",
+      "cutoutUndoSeed": "Undo last point",
+      "cutoutClearSeeds": "Clear points",
+      "cutoutClearSeedsCount": "Clear ({count})",
+      "cutoutLoading": "Loading image...",
+      "cutoutHint": "Click enclosed background gaps on the image (e.g. between arm and torso) to remove them too.",
+      "cutoutTolerance": "Color tolerance",
+      "cutoutSoftness": "Edge softness",
+      "cutoutEdgeSeed": "Remove background from edges",
+      "cutoutDecontaminate": "Remove edge color fringe",
+      "cutoutTrim": "Auto-trim empty margins",
+      "cutoutCancel": "Cancel",
+      "cutoutSave": "Save transparent .webp",
+      "cutoutSaving": "Saving...",
+      "cutoutSaved": "Transparent portrait saved",
+      "cutoutOnlyImages": "Background cutout works only for images (not videos)",
+      "cutoutLoadError": "Could not read image pixels (possibly an external URL without CORS)",
+      "cutoutSaveError": "Could not upload cutout portrait to server",
       "save": "Save",
       "edit": "Edit",
       "delete": "Delete",
@@ -411,7 +305,7 @@
       "renameFolder": "Rename folder",
       "folderName": "Folder name",
       "needName": "Name required",
-      "needImage": "Image required",
+      "needImage": "At least one portrait image or video is required",
       "needFolderName": "Folder name required",
       "created": "Persona created",
       "saved": "Saved",
@@ -420,8 +314,8 @@
       "noneSelected": "Nothing selected",
       "browseFolder": "Choose folder",
       "browseFailed": "Could not read the folder",
-      "folderPath": "Image folder",
-      "importSubfolders": "Include files from subfolders",
+      "folderPath": "Media folder",
+      "importSubfolders": "Include files in subfolders",
       "ignoreSourceFolder": "Do not create a source folder",
       "showNames": "Names only",
       "showDuplicates": "Show duplicates",
@@ -429,20 +323,15 @@
       "deselectAll": "Clear all",
       "targetFolder": "Put in folder",
       "targetMissing": "That folder is not in the library",
-      "duplicate": "This image is already in the library",
-      "noImages": "No matching images in the folder",
-      "previewEmpty": "Choose an image",
+      "duplicate": "This file is already in the library",
+      "noImages": "No matching images or videos in the folder",
+      "previewEmpty": "Choose an image or video",
       "bulkImport": "Import",
       "bulkList": "Personas",
       "bulkSettings": "Create",
-      "bulkEmpty": "Choose a folder of images",
+      "bulkEmpty": "Choose a folder of images or videos",
       "importConfirm": "Create selected",
       "clearCast": "Hide all portraits"
-    },
-    "PortraitUIToggle": {
-      "togglePortraitUI": "Toggle portraits",
-      "hideUI": "Hide portraits",
-      "showUI": "Show portraits"
     }
   }
 }

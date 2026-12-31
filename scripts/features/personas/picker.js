@@ -1,17 +1,30 @@
-import { MODULE_ID } from "../../core/constants.js";
-import { confirmDialog, contextMenu, escapeHTML, fileToSrc, menuItem, t } from "./shared.js";
+import { EVENTS, MODULE_ID } from "../../core/constants.js";
+import {
+  bindHoverVideos,
+  confirmDialog,
+  contextMenu,
+  downloadJSON,
+  escapeHTML,
+  menuItem,
+  pickJSONFile,
+  t,
+  thumbHTML
+} from "./shared.js";
 import {
   PERSONAS_CHANGED,
   createFolder,
   deleteFolderCascade,
   deletePersona,
+  exportPersonasJSON,
   getLibrary,
+  getPersonaMedia,
+  importPersonasJSON,
   movePersona,
   renameFolder,
   sortPersonas,
   unwrapFolder
 } from "./store.js";
-import { CAST_CHANGED, isOnStage, removePersonasFromCast, showPersona } from "./stage.js";
+import { isOnStage, removePersonasFromCast, togglePersona } from "./stage.js";
 import { PersonaEditorApp } from "./editor.js";
 import { BulkPersonaCreatorApp } from "./bulk.js";
 import {
@@ -31,6 +44,7 @@ import {
   restorePickerState,
   savePickerState
 } from "../../lib/libraryPicker.js";
+import { disposeVideo } from "../../lib/media.js";
 
 const LIBRARY_TAB = "personas";
 const ApplicationV2 = foundry.applications.api.ApplicationV2;
@@ -54,7 +68,10 @@ export class PersonaPickerApp extends HandlebarsApplicationMixin(ApplicationV2) 
     }, options, { inplace: false }));
     restorePickerState(this, LIBRARY_TAB);
     this._onLibraryChange = () => {
-      if (this.rendered) this.render({ force: true });
+      if (this.rendered) this._paint();
+    };
+    this._onStageChange = () => {
+      if (this.rendered) this._syncPlayingBadges();
     };
   }
 
@@ -73,26 +90,37 @@ export class PersonaPickerApp extends HandlebarsApplicationMixin(ApplicationV2) 
     await super._onRender(context, options);
     PersonaPickerApp.instance = this;
     Hooks.off(PERSONAS_CHANGED, this._onLibraryChange);
-    Hooks.off(CAST_CHANGED, this._onLibraryChange);
+    Hooks.off(EVENTS.STAGE_CHANGED, this._onStageChange);
     Hooks.on(PERSONAS_CHANGED, this._onLibraryChange);
-    Hooks.on(CAST_CHANGED, this._onLibraryChange);
+    Hooks.on(EVENTS.STAGE_CHANGED, this._onStageChange);
     this.root = this.element;
+    bindHoverVideos(this.root);
     this._paint();
     bindPickerChrome(this, {
       onCreateItem: folderId => new PersonaEditorApp({ folderId }).render({ force: true }),
-      onCreateBulk: () => new BulkPersonaCreatorApp().render({ force: true })
+      onCreateBulk: () => new BulkPersonaCreatorApp().render({ force: true }),
+      onExport: () => downloadJSON("theatre-of-mind-personas.json", exportPersonasJSON()),
+      onImport: async () => {
+        const data = await pickJSONFile();
+        if (data === null) return;
+        if (data === false) return ui.notifications.error(t("importInvalid"));
+        const res = await importPersonasJSON(data);
+        if (!res) return ui.notifications.error(t("importInvalid"));
+        ui.notifications.info(t("importDone", { added: res.added, updated: res.updated }));
+      }
     });
-    if (!this._menusBound) {
+    if (this._menusBoundEl !== this.element) {
       this._bindMenus();
-      this._menusBound = true;
+      this._menusBoundEl = this.element;
     }
   }
 
   async close(options) {
     savePickerState(this, LIBRARY_TAB);
-    this._menusBound = false;
+    disposeVideo(this.element);
+    this._menusBoundEl = null;
     Hooks.off(PERSONAS_CHANGED, this._onLibraryChange);
-    Hooks.off(CAST_CHANGED, this._onLibraryChange);
+    Hooks.off(EVENTS.STAGE_CHANGED, this._onStageChange);
     if (PersonaPickerApp.instance === this) PersonaPickerApp.instance = null;
     return super.close(options);
   }
@@ -110,6 +138,21 @@ export class PersonaPickerApp extends HandlebarsApplicationMixin(ApplicationV2) 
         onClick: (_event, header) => {
           const id = folderIdFrom(header, "personaId");
           if (id) new PersonaEditorApp({ personaId: id }).render({ force: true });
+        }
+      }),
+      menuItem({
+        label: t("openSheet"),
+        icon: '<i class="fas fa-user"></i>',
+        visible: header => {
+          const id = folderIdFrom(header, "personaId");
+          return !!getLibrary().items.find(p => p.id === id)?.actorUuid;
+        },
+        onClick: async (_event, header) => {
+          const id = folderIdFrom(header, "personaId");
+          const uuid = getLibrary().items.find(p => p.id === id)?.actorUuid;
+          if (!uuid) return;
+          const actor = await fromUuid(uuid);
+          actor?.sheet?.render(true);
         }
       }),
       menuItem({
@@ -205,17 +248,30 @@ export class PersonaPickerApp extends HandlebarsApplicationMixin(ApplicationV2) 
     });
   }
 
+  _syncPlayingBadges() {
+    const wrap = this.root?.querySelector("[data-gallery]");
+    if (!wrap) return;
+    wrap.querySelectorAll(".tom-persona-card").forEach(card => {
+      card.classList.toggle("is-playing", isOnStage(card.dataset.personaId));
+    });
+  }
+
   _paintGallery() {
     const wrap = applyGallerySize(this);
     if (!wrap) return;
+    const scrollTop = wrap.scrollTop;
+    disposeVideo(wrap);
     const library = getLibrary();
-    const personas = filterLibraryItems(sortPersonas(library.personas), {
+    const personas = filterLibraryItems(sortPersonas(library.items), {
+      library,
       filterFolderId: this.filterFolderId,
       search: this.search
     });
     wrap.innerHTML = personas.length
       ? personas.map(persona => cardHTML(persona, persona.id === this.selectedId, isOnStage(persona.id))).join("")
       : `<p class="notes">${t("emptyGallery")}</p>`;
+    wrap.scrollTop = scrollTop;
+
     bindPickerCardEvents(wrap, {
       cardSelector: ".tom-persona-card",
       onSelect: card => {
@@ -226,23 +282,27 @@ export class PersonaPickerApp extends HandlebarsApplicationMixin(ApplicationV2) 
       },
       onActivate: card => {
         const id = card.dataset.personaId;
-        if (id) showPersona(id);
+        if (id) togglePersona(id);
       }
     });
   }
 }
 
 PersonaPickerApp.instance = null;
-registerLibraryTab(LIBRARY_TAB, PersonaPickerApp, "GINZZZUPORTRAITS.Personas.tabPersonas");
+registerLibraryTab(LIBRARY_TAB, PersonaPickerApp, "TOM.Personas.tabPersonas");
 
 function cardHTML(persona, selected, playing) {
+  const media = getPersonaMedia(persona);
+  const lookCount = persona.looks?.length || 1;
   return `
     <div class="tom-persona-card ${selected ? "is-selected" : ""} ${playing ? "is-playing" : ""}"
          draggable="true"
          data-persona-id="${escapeHTML(persona.id)}"
          data-folder-id="${escapeHTML(persona.folder || "")}">
       <div class="tom-persona-card-thumb">
-        <img loading="lazy" src="${escapeHTML(fileToSrc(persona.image))}" alt="">
+        ${thumbHTML(media, { alt: persona.name })}
+        ${lookCount > 1 ? `<span class="tom-card-looks-count" title="${escapeHTML(t("looksCount", { count: lookCount }))}">${lookCount}</span>` : ""}
+        ${persona.role === "player" ? `<span class="tom-card-role-badge" title="${escapeHTML(t("isPlayer"))}"><i class="fas fa-user"></i></span>` : ""}
       </div>
       <div class="tom-persona-card-name">${escapeHTML(persona.name)}</div>
     </div>

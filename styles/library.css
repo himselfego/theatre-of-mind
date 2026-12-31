@@ -14,6 +14,8 @@
   flex: 1;
   min-width: 0;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .tom-persona-bulk .window-content > [data-application-part],
@@ -30,13 +32,15 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .tom-lib-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
   flex: 0 0 auto;
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(128, 128, 128, 0.28);
   border-radius: 6px;
   overflow: hidden;
 }
@@ -47,22 +51,25 @@
   padding: 0 10px;
   border: 0;
   border-radius: 0;
-  background: rgba(0, 0, 0, 0.28);
-  color: #ccc;
+  background: rgba(0, 0, 0, 0.22);
+  color: inherit;
+  opacity: 0.78;
   cursor: pointer;
 }
 
 .tom-lib-tabs .tom-lib-tab + .tom-lib-tab {
-  border-left: 1px solid rgba(255, 255, 255, 0.15);
+  border-left: 1px solid rgba(128, 128, 128, 0.28);
 }
 
 .tom-lib-tabs .tom-lib-tab:hover:not(.is-active) {
-  background: rgba(255, 255, 255, 0.08);
+  opacity: 1;
+  background: rgba(128, 128, 128, 0.14);
 }
 
 .tom-lib-tabs .tom-lib-tab.is-active {
-  background: rgba(255, 215, 106, 0.28);
-  color: #fff;
+  opacity: 1;
+  background: rgba(240, 201, 117, 0.26);
+  font-weight: 600;
 }
 
 .tom-lib-layout {
@@ -88,6 +95,12 @@
   margin-bottom: 8px;
 }
 
+.tom-lib-io-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
 .tom-lib-folder-actions button,
 .tom-lib-bulk [data-tom="commit"] {
   width: 100%;
@@ -96,8 +109,8 @@
 .tom-lib-folder-tree {
   flex: 1;
   overflow: auto;
-  background: rgba(0, 0, 0, 0.25);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(0, 0, 0, 0.18);
+  border: 1px solid rgba(128, 128, 128, 0.24);
   border-radius: 6px;
   padding: 6px;
 }
@@ -128,11 +141,11 @@
 }
 
 .tom-lib-folder-header.is-filtered {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(240, 201, 117, 0.2);
 }
 
 .tom-lib-folder-header.drop-over {
-  outline: 1px dashed rgba(255, 255, 255, 0.45);
+  outline: 1px dashed rgba(240, 201, 117, 0.75);
 }
 
 .tom-lib-folder-toggle {
@@ -161,7 +174,7 @@
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 2rem;
+  gap: 1.5rem;
   margin-bottom: 8px;
 }
 
@@ -195,7 +208,7 @@
 }
 
 .tom-lib-size button.is-active {
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(240, 201, 117, 0.24);
 }
 
 .tom-lib-gallery {
@@ -211,6 +224,22 @@
   grid-column: 1 / -1;
 }
 
+.tom-media-badge {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  z-index: 3;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(12, 10, 18, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #f6efe2;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  pointer-events: none;
+}
+
 .tom-lib-bulk {
   display: flex;
   flex-direction: column;
@@ -223,7 +252,7 @@
 .tom-lib-bulk fieldset {
   margin: 0;
   padding: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(128, 128, 128, 0.25);
   border-radius: 6px;
 }
 
@@ -318,7 +347,7 @@
   height: 18px;
   min-height: 18px;
   padding: 0;
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  border: 1px solid rgba(128, 128, 128, 0.45);
   border-radius: 3px;
   background: rgba(0, 0, 0, 0.45);
   color: #fff;
@@ -341,14 +370,15 @@
 
 .tom-lib-strip-row.is-duplicate .tom-lib-strip {
   box-shadow: inset 0 0 0 2px #c9a42a;
-  background: rgba(205, 200, 28, 0.45);
+  background: rgba(205, 200, 28, 0.35);
 }
 
 .tom-lib-strip-row.is-duplicate .tom-lib-strip-thumb::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: rgba(205, 200, 28, 0.4);
+  background: rgba(205, 200, 28, 0.32);
+  pointer-events: none;
 }
 
 .tom-lib-bulk-list.hide-duplicates .tom-lib-strip-row.is-duplicate {
@@ -367,8 +397,8 @@
   z-index: 20;
   max-height: 160px;
   overflow: auto;
-  background: #1c1c1c;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: var(--color-cool-5, #1c1c1c);
+  border: 1px solid rgba(128, 128, 128, 0.35);
   border-radius: 4px;
 }
 
@@ -381,4 +411,30 @@
   color: inherit;
   border: 0;
   border-radius: 0;
+}
+
+/* Settings section headings */
+.tom-settings-heading {
+  margin: 16px 0 8px;
+  padding: 8px 12px;
+  border-left: 3px solid #e6be6c;
+  border-radius: 4px;
+  background: rgba(230, 190, 108, 0.1);
+}
+
+.tom-settings-heading:first-child {
+  margin-top: 0;
+}
+
+.tom-settings-heading h3 {
+  margin: 0;
+  font-size: 1.02em;
+  font-weight: 700;
+}
+
+.tom-settings-heading p {
+  margin: 3px 0 0;
+  opacity: 0.78;
+  font-size: 0.9em;
+  line-height: 1.35;
 }

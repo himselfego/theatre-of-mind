@@ -1,0 +1,64 @@
+<div class="tom-cutout-app">
+  <div class="tom-cutout-topbar">
+    <div class="tom-cutout-bg-group">
+      <button type="button" class="tom-cutout-chip is-active" data-cutout-bg="checker">{{localize "TOM.Personas.cutoutBgChecker"}}</button>
+      <button type="button" class="tom-cutout-chip" data-cutout-bg="dark">{{localize "TOM.Personas.cutoutBgDark"}}</button>
+      <button type="button" class="tom-cutout-chip" data-cutout-bg="light">{{localize "TOM.Personas.cutoutBgLight"}}</button>
+    </div>
+
+    <div class="tom-cutout-bg-group">
+      <button type="button" class="tom-cutout-chip" data-cutout-act="compare">{{localize "TOM.Personas.cutoutOriginal"}}</button>
+      <button type="button" class="tom-cutout-chip" data-cutout-act="undo-seed" disabled title="{{localize "TOM.Personas.cutoutUndoSeed"}}">
+        <i class="fas fa-undo"></i>
+      </button>
+      <button type="button" class="tom-cutout-chip" data-cutout-act="clear-seeds" disabled>{{localize "TOM.Personas.cutoutClearSeeds"}}</button>
+    </div>
+  </div>
+
+  <div class="tom-cutout-stage" data-cutout-stage data-bg="checker">
+    <canvas class="tom-cutout-canvas" data-cutout-canvas></canvas>
+    <div class="tom-cutout-pins" data-cutout-pins></div>
+    <div class="tom-cutout-status" data-cutout-status>{{localize "TOM.Personas.cutoutLoading"}}</div>
+  </div>
+
+  <p class="tom-cutout-hint">{{localize "TOM.Personas.cutoutHint"}}</p>
+
+  <div class="tom-cutout-controls">
+    <div class="tom-cutout-slider-row">
+      <label>{{localize "TOM.Personas.cutoutTolerance"}}</label>
+      <input type="range" data-cutout-field="tolerance" min="2" max="100" step="1" value="{{tolerance}}">
+      <span class="tom-cutout-val" data-cutout-val="tolerance">{{tolerance}}</span>
+    </div>
+
+    <div class="tom-cutout-slider-row">
+      <label>{{localize "TOM.Personas.cutoutSoftness"}}</label>
+      <input type="range" data-cutout-field="softness" min="0" max="100" step="1" value="{{softness}}">
+      <span class="tom-cutout-val" data-cutout-val="softness">{{softness}}</span>
+    </div>
+
+    <div class="tom-cutout-checks">
+      <label class="tom-cutout-check">
+        <input type="checkbox" data-cutout-field="edgeSeed" {{#if edgeSeed}}checked{{/if}}>
+        <span>{{localize "TOM.Personas.cutoutEdgeSeed"}}</span>
+      </label>
+
+      <label class="tom-cutout-check">
+        <input type="checkbox" data-cutout-field="decontaminate" {{#if decontaminate}}checked{{/if}}>
+        <span>{{localize "TOM.Personas.cutoutDecontaminate"}}</span>
+      </label>
+
+      <label class="tom-cutout-check">
+        <input type="checkbox" data-cutout-field="trim" {{#if trim}}checked{{/if}}>
+        <span>{{localize "TOM.Personas.cutoutTrim"}}</span>
+      </label>
+    </div>
+  </div>
+
+  <div class="tom-cutout-footer">
+    <button type="button" data-cutout-act="cancel">{{localize "TOM.Personas.cutoutCancel"}}</button>
+    <button type="button" class="tom-cutout-save-btn" data-cutout-act="save" disabled>
+      <i class="fas fa-scissors"></i>
+      {{localize "TOM.Personas.cutoutSave"}}
+    </button>
+  </div>
+</div>

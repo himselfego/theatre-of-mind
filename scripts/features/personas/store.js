@@ -1,103 +1,88 @@
-import { MODULE_ID } from "../../core/constants.js";
-import { SETTING_KEY, t } from "./shared.js";
+import { EVENTS } from "../../core/constants.js";
+import { SETTING_KEY, parseTags, t } from "./shared.js";
+import { createLibraryStore } from "../../lib/libraryStore.js";
 import {
-  deleteFolderCascadeInLibrary,
-  emptyFolder,
   folderSelectOptions as folderSelectOptionsFrom,
-  sortByName,
-  unwrapFolderInLibrary
+  sortByName
 } from "../../lib/folderLibrary.js";
 
-export {
-  folderPathLabel
-} from "../../lib/folderLibrary.js";
+export { folderPathLabel } from "../../lib/folderLibrary.js";
+export const PERSONAS_CHANGED = EVENTS.PERSONAS_CHANGED;
 
-function emptyPersona() {
+function clampScale(value, fallback = 1) {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num <= 0) return fallback;
+  return Math.max(0.4, Math.min(1.6, Math.round(num * 100) / 100));
+}
+
+function normalizeLook(raw = {}) {
+  const scaleRaw = raw?.scale;
+  const scaleNum = scaleRaw === "" || scaleRaw == null ? null : Number(scaleRaw);
   return {
-    id: foundry.utils.randomID(),
-    name: "",
-    displayName: "",
-    image: "",
-    folder: "",
-    boundActorUuid: "",
-    isPlayer: false,
-    customEmotions: [],
-    showStandardEmotions: true,
-    portraitHeightMultiplier: 1,
-    portraitBreathingMultiplier: 1
+    id: String(raw?.id || foundry.utils.randomID()),
+    label: String(raw?.label || "").trim(),
+    media: String(raw?.media || raw?.image || "").trim(),
+    scale: Number.isFinite(scaleNum) && scaleNum > 0 ? clampScale(scaleNum) : null
   };
 }
 
-export function emptyLibrary() {
-  return { personas: [], folders: [], favorites: [] };
-}
-
 function normalizePersona(raw = {}) {
-  const persona = emptyPersona();
-  Object.assign(persona, raw);
-  persona.id = raw.id || persona.id;
-  persona.name = String(raw.name || "");
-  persona.displayName = String(raw.displayName || "");
-  persona.image = String(raw.image || "");
-  persona.folder = raw.folder || "";
-  persona.boundActorUuid = String(raw.boundActorUuid || "");
-  persona.isPlayer = !!raw.isPlayer;
-  persona.customEmotions = Array.isArray(raw.customEmotions) ? raw.customEmotions : [];
-  persona.showStandardEmotions = raw.showStandardEmotions !== false;
-  const height = Number(raw.portraitHeightMultiplier);
-  persona.portraitHeightMultiplier = Number.isFinite(height) ? height : 1;
-  const breathing = Number(raw.portraitBreathingMultiplier);
-  persona.portraitBreathingMultiplier = Number.isFinite(breathing) ? breathing : 1;
-  return persona;
+  const rawLooks = Array.isArray(raw.looks) && raw.looks.length
+    ? raw.looks.map(normalizeLook)
+    : [normalizeLook({ id: raw.defaultLookId || foundry.utils.randomID(), label: "", media: raw.image || "" })];
+
+  const looks = rawLooks.filter(look => look.media) || [];
+  if (!looks.length) looks.push(rawLooks[0]);
+
+  const defaultLookId = looks.some(look => look.id === raw.defaultLookId)
+    ? raw.defaultLookId
+    : looks[0].id;
+
+  const role = raw.role === "player" || raw.isPlayer ? "player" : "npc";
+
+  return {
+    id: String(raw.id || foundry.utils.randomID()),
+    name: String(raw.name || "").trim(),
+    alias: String(raw.alias || "").trim(),
+    nameRevealed: role === "player" ? true : !!raw.nameRevealed,
+    folder: String(raw.folder || ""),
+    role,
+    actorUuid: String(raw.actorUuid || "").trim(),
+    scale: clampScale(raw.scale, 1),
+    breathing: raw.breathing !== false,
+    favorite: !!raw.favorite,
+    tags: parseTags(raw.tags),
+    defaultLookId,
+    looks
+  };
 }
 
-let libraryCache = null;
+const store = createLibraryStore({
+  settingKey: SETTING_KEY,
+  eventName: PERSONAS_CHANGED,
+  type: "personas",
+  normalizeItem: normalizePersona
+});
 
-function readLibrary() {
-  if (libraryCache) return libraryCache;
-  try {
-    const data = game.settings.get(MODULE_ID, SETTING_KEY);
-    if (data && Array.isArray(data.personas) && Array.isArray(data.folders)) {
-      const library = foundry.utils.duplicate(data);
-      if (!Array.isArray(library.favorites)) library.favorites = [];
-      library.personas = library.personas.map(normalizePersona);
-      libraryCache = library;
-      return libraryCache;
-    }
-  } catch {}
-  return emptyLibrary();
+export const emptyLibrary = store.emptyLibrary;
+export const registerPersonaStore = store.registerSetting;
+export const getLibrary = store.getLibrary;
+export const getPersona = store.getItem;
+export const createFolder = store.createFolder;
+export const renameFolder = store.renameFolder;
+export const unwrapFolder = store.unwrapFolder;
+export const deleteFolderCascade = store.deleteFolderCascade;
+export const createPersona = store.createItem;
+export const updatePersona = store.updateItem;
+export const deletePersona = store.deleteItem;
+export const movePersona = store.moveItem;
+export const toggleFavorite = store.toggleFavorite;
+export const exportPersonasJSON = store.exportJSON;
+export const importPersonasJSON = store.importJSON;
+
+export function createMany({ folders = [], personas = [] }) {
+  return store.createMany({ folders, items: personas });
 }
-
-function invalidateLibraryCache() {
-  libraryCache = null;
-}
-
-export function getLibrary() {
-  return readLibrary();
-}
-
-export const PERSONAS_CHANGED = `${MODULE_ID}.personasChanged`;
-
-export async function saveLibrary(library) {
-  invalidateLibraryCache();
-  await game.settings.set(MODULE_ID, SETTING_KEY, library);
-  invalidateLibraryCache();
-}
-
-export function getPersona(personaId) {
-  return readLibrary().personas.find(item => item.id === personaId) || null;
-}
-
-// These hooks fire on every client, so players also see edits to a persona on stage.
-// The very first save creates the setting instead of updating it.
-function onLibrarySetting(setting) {
-  if (setting?.key !== `${MODULE_ID}.${SETTING_KEY}`) return;
-  invalidateLibraryCache();
-  Hooks.callAll(PERSONAS_CHANGED);
-}
-
-Hooks.on("createSetting", onLibrarySetting);
-Hooks.on("updateSetting", onLibrarySetting);
 
 export function folderSelectOptions(library, selectedId = "") {
   return folderSelectOptionsFrom(library, selectedId, t("rootFolder"));
@@ -107,78 +92,51 @@ export function sortPersonas(personas) {
   return sortByName(personas);
 }
 
-export async function createFolder({ name, parent = "" }) {
-  const library = getLibrary();
-  const folder = emptyFolder({ name, parent });
-  library.folders.push(folder);
-  await saveLibrary(library);
-  return folder;
+export function getPersonaLook(persona, lookId = "") {
+  if (!persona?.looks?.length) return null;
+  if (lookId) {
+    const exact = persona.looks.find(look => look.id === lookId);
+    if (exact) return exact;
+  }
+  return persona.looks.find(look => look.id === persona.defaultLookId) || persona.looks[0] || null;
 }
 
-export async function renameFolder(folderId, name) {
-  const library = getLibrary();
-  const folder = library.folders.find(item => item.id === folderId);
-  if (!folder) return;
-  folder.name = name;
-  await saveLibrary(library);
+export function getPersonaMedia(persona, lookId = "") {
+  return getPersonaLook(persona, lookId)?.media || "";
 }
 
-export async function unwrapFolder(folderId) {
-  const library = getLibrary();
-  if (!unwrapFolderInLibrary(library, folderId, "personas")) return;
-  await saveLibrary(library);
+export function getPersonaScale(persona, lookId = "") {
+  const look = getPersonaLook(persona, lookId);
+  if (look?.scale != null && Number.isFinite(look.scale) && look.scale > 0) return look.scale;
+  return persona?.scale ?? 1;
 }
 
-export async function deleteFolderCascade(folderId) {
-  const library = getLibrary();
-  const removed = deleteFolderCascadeInLibrary(library, folderId, "personas");
-  await saveLibrary(library);
-  return removed;
+export function isPersonaUnknownToPlayers(persona) {
+  return !!persona && persona.role !== "player" && !persona.nameRevealed;
 }
 
-export async function createPersona(data) {
-  const library = getLibrary();
-  const persona = normalizePersona({ ...emptyPersona(), ...data, id: foundry.utils.randomID() });
-  library.personas.push(persona);
-  await saveLibrary(library);
-  return persona;
+export function getPersonaPublicName(persona, { silhouette = false } = {}) {
+  if (!persona) return "";
+  if (silhouette) return "???";
+  if (isPersonaUnknownToPlayers(persona)) return persona.alias || "???";
+  return persona.name || "";
 }
 
-export async function updatePersona(personaId, patch) {
-  const library = getLibrary();
-  const persona = library.personas.find(item => item.id === personaId);
-  if (!persona) return;
-  Object.assign(persona, patch);
-  library.personas = library.personas.map(item => item.id === personaId ? normalizePersona(persona) : item);
-  await saveLibrary(library);
-  return getPersona(personaId);
+export function togglePersonaNameRevealed(personaId) {
+  return store.mutate((draft, abort) => {
+    const persona = draft.items.find(item => item.id === personaId);
+    if (!persona || persona.role === "player") return abort;
+    persona.nameRevealed = !persona.nameRevealed;
+    return persona.nameRevealed;
+  });
 }
 
-export async function deletePersona(personaId) {
-  const library = getLibrary();
-  library.personas = library.personas.filter(item => item.id !== personaId);
-  library.favorites = library.favorites.filter(id => id !== personaId);
-  await saveLibrary(library);
-  return true;
-}
-
-export async function movePersona(personaId, folderId) {
-  await updatePersona(personaId, { folder: folderId || "" });
-}
-
-export async function toggleFavorite(personaId) {
-  const library = getLibrary();
-  if (!library.personas.some(item => item.id === personaId)) return;
-  const set = new Set(library.favorites);
-  if (set.has(personaId)) set.delete(personaId);
-  else set.add(personaId);
-  library.favorites = [...set];
-  await saveLibrary(library);
-}
-
-export async function createMany({ folders = [], personas = [] }) {
-  const library = getLibrary();
-  library.folders.push(...folders);
-  library.personas.push(...personas.map(item => normalizePersona(item)));
-  await saveLibrary(library);
+export function allPersonaMediaPaths(library = getLibrary()) {
+  const paths = [];
+  for (const persona of library.items) {
+    for (const look of persona.looks || []) {
+      if (look.media) paths.push(look.media);
+    }
+  }
+  return paths;
 }

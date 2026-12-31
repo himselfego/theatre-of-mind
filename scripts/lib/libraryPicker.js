@@ -1,5 +1,5 @@
 import { confirmDialog, escapeHTML, promptText } from "./sharedUi.js";
-import { childFolders } from "./folderLibrary.js";
+import { childFolders, descendantFolderIds, folderPathLabel } from "./folderLibrary.js";
 
 // The library looks like one window with tabs. Each tab is its own app:
 // switching opens the next one in place of the current one and keeps each tab's search and folder.
@@ -36,7 +36,9 @@ export function savePickerState(app, id) {
 
 export async function openLibraryTab(id) {
   if (!game.user?.isGM || isSwitchingTab) return;
-  const { App } = libraryTabs.get(id);
+  const entry = libraryTabs.get(id);
+  if (!entry) return;
+  const { App } = entry;
   const current = [...libraryTabs.values()].map(tab => tab.App.instance).find(Boolean);
   if (current instanceof App) {
     await current.render({ force: true });
@@ -50,7 +52,6 @@ export async function openLibraryTab(id) {
       const { left, top, width, height } = current.position;
       options.position = { left, top, width, height };
     }
-    // The next window is drawn first, so the old one disappears without a blink.
     await new App(options).render({ force: true });
     await current?.close({ animate: false });
   } finally {
@@ -88,9 +89,9 @@ function folderRowHTML({ id, name, filtered, hasChildren = false, open = false, 
   `;
 }
 
-export function bindPickerChrome(app, { onCreateItem, onCreateBulk }) {
-  if (app._chromeBound) return;
-  app._chromeBound = true;
+export function bindPickerChrome(app, { onCreateItem, onCreateBulk, onExport, onImport }) {
+  if (app._chromeBoundEl === app.element) return;
+  app._chromeBoundEl = app.element;
   const root = app.element;
   root.addEventListener("input", event => {
     const search = event.target.closest?.("[data-search]");
@@ -138,6 +139,18 @@ export function bindPickerChrome(app, { onCreateItem, onCreateBulk }) {
     if (createBulk && root.contains(createBulk)) {
       event.preventDefault();
       onCreateBulk?.();
+      return;
+    }
+    const exportBtn = event.target.closest("[data-tom='export-json']");
+    if (exportBtn && root.contains(exportBtn)) {
+      event.preventDefault();
+      onExport?.();
+      return;
+    }
+    const importBtn = event.target.closest("[data-tom='import-json']");
+    if (importBtn && root.contains(importBtn)) {
+      event.preventDefault();
+      onImport?.();
     }
   });
 }
@@ -166,6 +179,8 @@ export function pickerLabels(t, createItemKey) {
     createItem: t(createItemKey),
     createFolder: t("createFolder"),
     createBulk: t("createBulk"),
+    exportJson: t("exportJson"),
+    importJson: t("importJson"),
     search: t("search"),
     clearSearch: t("clearSearch"),
     sizeSmall: t("sizeSmall"),
@@ -175,8 +190,9 @@ export function pickerLabels(t, createItemKey) {
 }
 
 export function paintFolderTree(app, { library, allLabel, rootLabel, onDropItem }) {
-  const wrap = app.root.querySelector("[data-folder-tree]");
+  const wrap = app.root?.querySelector("[data-folder-tree]");
   if (!wrap) return;
+  const scrollTop = wrap.scrollTop;
   const folderHTML = folder => {
     const kids = childFolders(library, folder.id);
     const open = app.openedFolders.has(folder.id) || kids.some(child => containsFilter(app, library, child.id));
@@ -196,6 +212,8 @@ export function paintFolderTree(app, { library, allLabel, rootLabel, onDropItem 
     ${folderRowHTML({ id: "__root__", name: rootLabel, unfiled: true, filtered: app.filterFolderId === "" })}
     ${childFolders(library, "").map(folder => folderHTML(folder)).join("")}
   `;
+  wrap.scrollTop = scrollTop;
+
   wrap.querySelectorAll("[data-tom='toggle-folder']").forEach(button => {
     button.addEventListener("click", event => {
       event.preventDefault();
@@ -263,7 +281,7 @@ export async function confirmUnwrapFolder({ t, unwrapFolder, folderId }) {
 }
 
 export function applyGallerySize(app) {
-  const wrap = app.root.querySelector("[data-gallery]");
+  const wrap = app.root?.querySelector("[data-gallery]");
   if (!wrap) return null;
   wrap.classList.toggle("is-small", app.size === "small");
   wrap.classList.toggle("is-medium", app.size === "medium");
@@ -274,11 +292,22 @@ export function applyGallerySize(app) {
   return wrap;
 }
 
-export function filterLibraryItems(items, { filterFolderId, search }) {
+export function filterLibraryItems(items, { library, filterFolderId, search }) {
   let next = items;
-  if (filterFolderId === "") next = next.filter(item => !item.folder);
-  else if (filterFolderId) next = next.filter(item => item.folder === filterFolderId);
+  if (filterFolderId === "") {
+    next = next.filter(item => !item.folder);
+  } else if (filterFolderId) {
+    const allowed = library ? descendantFolderIds(library, filterFolderId) : new Set([filterFolderId]);
+    next = next.filter(item => allowed.has(item.folder || ""));
+  }
   const q = String(search || "").trim().toLowerCase();
-  if (q) next = next.filter(item => item.name.toLowerCase().includes(q));
+  if (q) {
+    next = next.filter(item => {
+      const folder = library ? (folderPathLabel(library, item.folder) || "") : "";
+      const tags = Array.isArray(item.tags) ? item.tags.join(" ") : "";
+      const hay = `${item.name || ""} ${item.alias || ""} ${item.subtitle || ""} ${folder} ${tags}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }
   return next;
 }

@@ -3,15 +3,15 @@ function folderParent(folder) {
 }
 
 export function childFolders(library, parentId) {
-  return library.folders
+  return (library.folders || [])
     .filter(folder => folderParent(folder) === (parentId || ""))
     .sort((a, b) => a.name.localeCompare(b.name, game.i18n.lang || undefined, { sensitivity: "base" }));
 }
 
-function descendantFolderIds(library, folderId) {
+export function descendantFolderIds(library, folderId) {
   const ids = new Set([folderId]);
   const walk = parentId => {
-    for (const folder of library.folders) {
+    for (const folder of library.folders || []) {
       if (folderParent(folder) === parentId && !ids.has(folder.id)) {
         ids.add(folder.id);
         walk(folder.id);
@@ -24,12 +24,12 @@ function descendantFolderIds(library, folderId) {
 
 export function folderPathLabel(library, folderId) {
   const names = [];
-  let current = library.folders.find(folder => folder.id === folderId);
+  let current = (library.folders || []).find(folder => folder.id === folderId);
   const guard = new Set();
   while (current && !guard.has(current.id)) {
     guard.add(current.id);
     names.unshift(current.name);
-    current = library.folders.find(folder => folder.id === folderParent(current));
+    current = (library.folders || []).find(folder => folder.id === folderParent(current));
   }
   return names.join(" / ");
 }
@@ -48,7 +48,7 @@ export function folderSelectOptions(library, selectedId = "", rootLabel = "") {
 }
 
 export function sortByName(items) {
-  return [...items].sort((a, b) =>
+  return [...(items || [])].sort((a, b) =>
     (a.name || "").localeCompare(b.name || "", game.i18n.lang || undefined, { sensitivity: "base" })
   );
 }
@@ -57,11 +57,11 @@ export function emptyFolder({ name, parent = "" } = {}) {
   return { id: foundry.utils.randomID(), name, parent: parent || "" };
 }
 
-export function unwrapFolderInLibrary(library, folderId, itemsKey) {
-  const folder = library.folders.find(item => item.id === folderId);
+export function unwrapFolderInLibrary(library, folderId) {
+  const folder = (library.folders || []).find(item => item.id === folderId);
   if (!folder) return false;
   const parentId = folderParent(folder);
-  for (const item of library[itemsKey] || []) {
+  for (const item of library.items || []) {
     if (item.folder === folderId) item.folder = parentId;
   }
   for (const child of library.folders) {
@@ -71,15 +71,12 @@ export function unwrapFolderInLibrary(library, folderId, itemsKey) {
   return true;
 }
 
-export function deleteFolderCascadeInLibrary(library, folderId, itemsKey) {
+export function deleteFolderCascadeInLibrary(library, folderId) {
   const ids = descendantFolderIds(library, folderId);
-  const removed = (library[itemsKey] || [])
+  const removed = (library.items || [])
     .filter(item => ids.has(item.folder || ""))
     .map(item => item.id);
-  library[itemsKey] = (library[itemsKey] || []).filter(item => !ids.has(item.folder || ""));
-  library.folders = library.folders.filter(folder => !ids.has(folder.id));
-  if (Array.isArray(library.favorites)) {
-    library.favorites = library.favorites.filter(id => !removed.includes(id));
-  }
+  library.items = (library.items || []).filter(item => !ids.has(item.folder || ""));
+  library.folders = (library.folders || []).filter(folder => !ids.has(folder.id));
   return removed;
 }

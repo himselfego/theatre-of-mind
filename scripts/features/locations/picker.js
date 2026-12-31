@@ -1,17 +1,29 @@
-import { MODULE_ID } from "../../core/constants.js";
-import { confirmDialog, contextMenu, escapeHTML, fileToSrc, menuItem, t } from "./shared.js";
+import { EVENTS, MODULE_ID } from "../../core/constants.js";
+import {
+  bindHoverVideos,
+  confirmDialog,
+  contextMenu,
+  downloadJSON,
+  escapeHTML,
+  menuItem,
+  pickJSONFile,
+  t,
+  thumbHTML
+} from "./shared.js";
 import {
   LOCATIONS_CHANGED,
   createFolder,
   deleteFolderCascade,
   deleteLocation,
+  exportLocationsJSON,
   getLibrary,
+  importLocationsJSON,
   moveLocation,
   renameFolder,
   sortLocations,
   unwrapFolder
 } from "./store.js";
-import { applyLocation, clearLocation } from "./stage.js";
+import { applyLocation, clearLocation, getActiveLocationId } from "./stage.js";
 import { LocationEditorApp } from "./editor.js";
 import { BulkLocationCreatorApp } from "./bulk.js";
 import {
@@ -31,6 +43,7 @@ import {
   restorePickerState,
   savePickerState
 } from "../../lib/libraryPicker.js";
+import { disposeVideo } from "../../lib/media.js";
 
 const LIBRARY_TAB = "locations";
 const ApplicationV2 = foundry.applications.api.ApplicationV2;
@@ -54,7 +67,10 @@ export class LocationPickerApp extends HandlebarsApplicationMixin(ApplicationV2)
     }, options, { inplace: false }));
     restorePickerState(this, LIBRARY_TAB);
     this._onLibraryChange = () => {
-      if (this.rendered) this.render({ force: true });
+      if (this.rendered) this._paint();
+    };
+    this._onStageChange = () => {
+      if (this.rendered) this._syncPlayingBadges();
     };
   }
 
@@ -73,23 +89,37 @@ export class LocationPickerApp extends HandlebarsApplicationMixin(ApplicationV2)
     await super._onRender(context, options);
     LocationPickerApp.instance = this;
     Hooks.off(LOCATIONS_CHANGED, this._onLibraryChange);
+    Hooks.off(EVENTS.STAGE_CHANGED, this._onStageChange);
     Hooks.on(LOCATIONS_CHANGED, this._onLibraryChange);
+    Hooks.on(EVENTS.STAGE_CHANGED, this._onStageChange);
     this.root = this.element;
+    bindHoverVideos(this.root);
     this._paint();
     bindPickerChrome(this, {
       onCreateItem: folderId => new LocationEditorApp({ folderId }).render({ force: true }),
-      onCreateBulk: () => new BulkLocationCreatorApp().render({ force: true })
+      onCreateBulk: () => new BulkLocationCreatorApp().render({ force: true }),
+      onExport: () => downloadJSON("theatre-of-mind-locations.json", exportLocationsJSON()),
+      onImport: async () => {
+        const data = await pickJSONFile();
+        if (data === null) return;
+        if (data === false) return ui.notifications.error(t("importInvalid"));
+        const res = await importLocationsJSON(data);
+        if (!res) return ui.notifications.error(t("importInvalid"));
+        ui.notifications.info(t("importDone", { added: res.added, updated: res.updated }));
+      }
     });
-    if (!this._menusBound) {
+    if (this._menusBoundEl !== this.element) {
       this._bindMenus();
-      this._menusBound = true;
+      this._menusBoundEl = this.element;
     }
   }
 
   async close(options) {
     savePickerState(this, LIBRARY_TAB);
-    this._menusBound = false;
+    disposeVideo(this.element);
+    this._menusBoundEl = null;
     Hooks.off(LOCATIONS_CHANGED, this._onLibraryChange);
+    Hooks.off(EVENTS.STAGE_CHANGED, this._onStageChange);
     if (LocationPickerApp.instance === this) LocationPickerApp.instance = null;
     return super.close(options);
   }
@@ -117,8 +147,9 @@ export class LocationPickerApp extends HandlebarsApplicationMixin(ApplicationV2)
           if (!id) return;
           const ok = await confirmDialog(t("deleteConfirm"));
           if (ok) {
-            const wasActive = await deleteLocation(id);
-            if (wasActive) await clearLocation();
+            const wasActive = getActiveLocationId() === id;
+            await deleteLocation(id);
+            if (wasActive) await clearLocation({ keepCast: true });
             ui.notifications.info(t("deleted"));
           }
         }
@@ -166,8 +197,11 @@ export class LocationPickerApp extends HandlebarsApplicationMixin(ApplicationV2)
           const id = realFolderId(folderIdFrom(header, "folderId"));
           const ok = await confirmDialog(t("deleteFolderConfirm"));
           if (ok) {
-            const wasActive = await deleteFolderCascade(id);
-            if (wasActive) await clearLocation();
+            const activeId = getActiveLocationId();
+            const removed = await deleteFolderCascade(id);
+            if (Array.isArray(removed) && removed.includes(activeId)) {
+              await clearLocation({ keepCast: true });
+            }
           }
         }
       })
@@ -202,17 +236,32 @@ export class LocationPickerApp extends HandlebarsApplicationMixin(ApplicationV2)
     });
   }
 
+  _syncPlayingBadges() {
+    const wrap = this.root?.querySelector("[data-gallery]");
+    if (!wrap) return;
+    const activeId = getActiveLocationId();
+    wrap.querySelectorAll(".tom-loc-card").forEach(card => {
+      card.classList.toggle("is-playing", card.dataset.locationId === activeId);
+    });
+  }
+
   _paintGallery() {
     const wrap = applyGallerySize(this);
     if (!wrap) return;
+    const scrollTop = wrap.scrollTop;
+    disposeVideo(wrap);
     const library = getLibrary();
-    const locations = filterLibraryItems(sortLocations(library.locations), {
+    const activeId = getActiveLocationId();
+    const locations = filterLibraryItems(sortLocations(library.items), {
+      library,
       filterFolderId: this.filterFolderId,
       search: this.search
     });
     wrap.innerHTML = locations.length
-      ? locations.map(location => cardHTML(location, location.id === this.selectedId, location.id === library.activeId)).join("")
+      ? locations.map(location => cardHTML(location, location.id === this.selectedId, location.id === activeId)).join("")
       : `<p class="notes">${t("emptyGallery")}</p>`;
+    wrap.scrollTop = scrollTop;
+
     bindPickerCardEvents(wrap, {
       cardSelector: ".tom-loc-card",
       onSelect: card => {
@@ -230,7 +279,7 @@ export class LocationPickerApp extends HandlebarsApplicationMixin(ApplicationV2)
 }
 
 LocationPickerApp.instance = null;
-registerLibraryTab(LIBRARY_TAB, LocationPickerApp, "GINZZZUPORTRAITS.Locations.tabLibrary");
+registerLibraryTab(LIBRARY_TAB, LocationPickerApp, "TOM.Locations.tabLibrary");
 
 function cardHTML(location, selected, playing) {
   const outdoors = !!location.outdoors;
@@ -240,9 +289,9 @@ function cardHTML(location, selected, playing) {
          data-location-id="${escapeHTML(location.id)}"
          data-folder-id="${escapeHTML(location.folder || "")}">
       <div class="tom-loc-card-thumb">
-        <img loading="lazy" src="${escapeHTML(fileToSrc(location.image))}" alt="">
-        <span class="tom-loc-card-flag" title="${outdoors ? t("outdoor") : t("indoor")}">
-          <i class="fas ${outdoors ? "fa-tree" : "fa-home"}"></i>
+        ${thumbHTML(location.image, { alt: location.name })}
+        <span class="tom-loc-card-flag" title="${escapeHTML(outdoors ? t("outdoor") : t("indoor"))}">
+          <i class="fas ${outdoors ? "fa-tree" : "fa-house"}"></i>
         </span>
       </div>
       <div class="tom-loc-card-name">${escapeHTML(location.name)}</div>

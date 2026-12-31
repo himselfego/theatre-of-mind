@@ -1,39 +1,59 @@
-import { MODULE_ID } from "../../core/constants.js";
-import { SETTING_KEY, t } from "./shared.js";
+import { EVENTS, LOCATION_TRANSITIONS } from "../../core/constants.js";
+import { SETTING_KEY, parseTags, t } from "./shared.js";
+import { createLibraryStore } from "../../lib/libraryStore.js";
 import {
-  deleteFolderCascadeInLibrary,
-  emptyFolder,
   folderSelectOptions as folderSelectOptionsFrom,
-  sortByName,
-  unwrapFolderInLibrary
+  sortByName
 } from "../../lib/folderLibrary.js";
 
-export {
-  folderPathLabel
-} from "../../lib/folderLibrary.js";
+export { folderPathLabel } from "../../lib/folderLibrary.js";
+export const LOCATIONS_CHANGED = EVENTS.LOCATIONS_CHANGED;
 
-export function emptyLibrary() {
-  return { locations: [], folders: [], favorites: [], activeId: "" };
+function normalizeTransition(value) {
+  const raw = String(value || "").trim();
+  return LOCATION_TRANSITIONS.includes(raw) ? raw : "";
 }
 
-export function getLibrary() {
-  try {
-    const data = game.settings.get(MODULE_ID, SETTING_KEY);
-    if (data && Array.isArray(data.locations) && Array.isArray(data.folders)) {
-      const library = foundry.utils.duplicate(data);
-      if (!Array.isArray(library.favorites)) library.favorites = [];
-      if (typeof library.activeId !== "string") library.activeId = "";
-      return library;
-    }
-  } catch {}
-  return emptyLibrary();
+function normalizeLocation(raw = {}) {
+  return {
+    id: String(raw.id || foundry.utils.randomID()),
+    name: String(raw.name || "").trim(),
+    subtitle: String(raw.subtitle || "").trim(),
+    image: String(raw.image || raw.media || "").trim(),
+    folder: String(raw.folder || ""),
+    outdoors: !!raw.outdoors,
+    showTitle: raw.showTitle !== false,
+    transition: normalizeTransition(raw.transition),
+    favorite: !!raw.favorite,
+    tags: parseTags(raw.tags)
+  };
 }
 
-export const LOCATIONS_CHANGED = `${MODULE_ID}.locationsChanged`;
+const store = createLibraryStore({
+  settingKey: SETTING_KEY,
+  eventName: LOCATIONS_CHANGED,
+  type: "locations",
+  normalizeItem: normalizeLocation
+});
 
-export async function saveLibrary(library) {
-  await game.settings.set(MODULE_ID, SETTING_KEY, library);
-  Hooks.callAll(LOCATIONS_CHANGED);
+export const emptyLibrary = store.emptyLibrary;
+export const registerLocationStore = store.registerSetting;
+export const getLibrary = store.getLibrary;
+export const getLocation = store.getItem;
+export const createFolder = store.createFolder;
+export const renameFolder = store.renameFolder;
+export const unwrapFolder = store.unwrapFolder;
+export const deleteFolderCascade = store.deleteFolderCascade;
+export const createLocation = store.createItem;
+export const updateLocation = store.updateItem;
+export const deleteLocation = store.deleteItem;
+export const moveLocation = store.moveItem;
+export const toggleFavorite = store.toggleFavorite;
+export const exportLocationsJSON = store.exportJSON;
+export const importLocationsJSON = store.importJSON;
+
+export function createMany({ folders = [], locations = [] }) {
+  return store.createMany({ folders, items: locations });
 }
 
 export function folderSelectOptions(library, selectedId = "") {
@@ -42,89 +62,4 @@ export function folderSelectOptions(library, selectedId = "") {
 
 export function sortLocations(locations) {
   return sortByName(locations);
-}
-
-export async function createFolder({ name, parent = "" }) {
-  const library = getLibrary();
-  const folder = emptyFolder({ name, parent });
-  library.folders.push(folder);
-  await saveLibrary(library);
-  return folder;
-}
-
-export async function renameFolder(folderId, name) {
-  const library = getLibrary();
-  const folder = library.folders.find(item => item.id === folderId);
-  if (!folder) return;
-  folder.name = name;
-  await saveLibrary(library);
-}
-
-export async function unwrapFolder(folderId) {
-  const library = getLibrary();
-  if (!unwrapFolderInLibrary(library, folderId, "locations")) return;
-  await saveLibrary(library);
-}
-
-export async function deleteFolderCascade(folderId) {
-  const library = getLibrary();
-  const removed = deleteFolderCascadeInLibrary(library, folderId, "locations");
-  const wasActive = removed.includes(library.activeId);
-  if (wasActive) library.activeId = "";
-  await saveLibrary(library);
-  return wasActive;
-}
-
-export async function createLocation(data) {
-  const library = getLibrary();
-  const location = {
-    id: foundry.utils.randomID(),
-    name: data.name,
-    image: data.image,
-    folder: data.folder || "",
-    outdoors: !!data.outdoors
-  };
-  library.locations.push(location);
-  await saveLibrary(library);
-  return location;
-}
-
-export async function updateLocation(locationId, patch) {
-  const library = getLibrary();
-  const location = library.locations.find(item => item.id === locationId);
-  if (!location) return;
-  Object.assign(location, patch);
-  await saveLibrary(library);
-  return location;
-}
-
-export async function deleteLocation(locationId) {
-  const library = getLibrary();
-  const wasActive = library.activeId === locationId;
-  library.locations = library.locations.filter(item => item.id !== locationId);
-  library.favorites = library.favorites.filter(id => id !== locationId);
-  if (wasActive) library.activeId = "";
-  await saveLibrary(library);
-  return wasActive;
-}
-
-export async function moveLocation(locationId, folderId) {
-  await updateLocation(locationId, { folder: folderId || "" });
-}
-
-export async function toggleFavorite(locationId) {
-  const library = getLibrary();
-  if (!library.locations.some(item => item.id === locationId)) return;
-  const set = new Set(library.favorites);
-  if (set.has(locationId)) set.delete(locationId);
-  else set.add(locationId);
-  library.favorites = [...set];
-  await saveLibrary(library);
-}
-
-export async function createMany({ folders = [], locations = [] }) {
-  const library = getLibrary();
-  library.folders.push(...folders);
-  library.locations.push(...locations);
-  await saveLibrary(library);
 }

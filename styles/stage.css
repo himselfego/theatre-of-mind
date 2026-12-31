@@ -1,5 +1,15 @@
 /* Theatre of Mind v2 — Stage, Portraits, Camera Focus & Curtain */
 
+/* Hide Foundry left Scene Controls and lock canvas clicks for players while on the Theatre stage */
+body.tom-player-stage-lock #controls,
+body.tom-player-stage-lock #scene-controls {
+  display: none !important;
+}
+
+body.tom-player-stage-lock #board {
+  pointer-events: none !important;
+}
+
 body.tom-camera-zoom #board {
   transform-origin: center center;
   transition: transform 740ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -460,11 +470,11 @@ body.tom-performance-mode .tom-looks-popover {
   opacity: 0.56;
 }
 
-/* Clickable GM reminder banner when Curtain is closed */
+/* Clickable GM reminder banner when Curtain is closed (top-right, clear of left controls & nav) */
 #tom-curtain-banner {
   position: fixed;
-  top: 12px;
-  left: 16px;
+  top: 14px;
+  right: calc(16px + var(--tom-sidebar-w, 0px));
   z-index: 6;
   width: auto !important;
   height: auto !important;
@@ -483,7 +493,7 @@ body.tom-performance-mode .tom-looks-popover {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
   cursor: pointer;
   pointer-events: auto;
-  transition: background 140ms ease, transform 120ms ease;
+  transition: right 260ms ease, background 140ms ease, transform 120ms ease;
 }
 
 #tom-curtain-banner:hover {

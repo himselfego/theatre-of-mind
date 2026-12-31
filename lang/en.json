@@ -18,8 +18,8 @@
       "showPortraits": "Show portraits"
     },
     "Dock": {
-      "pillTitle": "Theatre",
-      "onStageCount": "{count} on stage",
+      "controlButton": "Theatre of Mind (toggle GM dock)",
+      "keybinding": "Theatre dock: open / collapse",
       "tabPersonas": "Personas",
       "tabLocations": "Locations",
       "search": "Search...",
@@ -112,6 +112,10 @@
       "playerDimButton": {
         "name": "Player portrait dim button",
         "hint": "Shows a button on the theatre stage letting players temporarily dim portraits."
+      },
+      "lockPlayerTheatreUi": {
+        "name": "Hide scene controls for players on theatre stage",
+        "hint": "Hides Foundry's left scene control bar and blocks canvas clicks/drawing for players while on the theatre scene (restored automatically on battlemaps)."
       },
       "locationTransition": {
         "name": "Default location transition",

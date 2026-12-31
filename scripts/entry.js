@@ -9,13 +9,14 @@ import { runMigrations } from "./core/migrate.js";
 import { bindTheatreSceneHooks, ensureTheatreSceneDocument } from "./features/ensureTheatreScene.js";
 import { bindPortraitStageHooks } from "./features/stage/portraits.js";
 import { bindCurtainHooks, registerCurtainKeybinding } from "./features/stage/curtain.js";
-import { bindDockHooks, registerDockSettings } from "./features/dock/dock.js";
+import { bindDockHooks, registerDockSceneControl, registerDockSettings } from "./features/dock/dock.js";
 import { bindLocationTitleHooks } from "./features/locations/title.js";
 import { bindStageWeatherHooks } from "./features/locations/weather.js";
 import { bindRemoteLocationTransition } from "./features/locations/stage.js";
 
 Hooks.once("init", () => {
   registerDockSettings();
+  registerDockSceneControl();
   registerCurtainKeybinding();
 });
 

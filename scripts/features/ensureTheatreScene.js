@@ -1,4 +1,5 @@
-import { MODULE_ID } from "../core/constants.js";
+import { EVENTS, MODULE_ID } from "../core/constants.js";
+import { getSetting } from "../settings.js";
 
 const FOLDER_NAME = "Theatre of Mind";
 export const SCENE_NAME = "Scene";
@@ -178,7 +179,17 @@ function lockTheatreView() {
   }
 }
 
+export function syncTheatreStageBodyClasses() {
+  const onStage = isTheatreStage();
+  const isPlayer = !game.user?.isGM;
+  const lockUi = !!getSetting("lockPlayerTheatreUi", true);
+  document.body?.classList.toggle("tom-on-theatre-stage", onStage);
+  document.body?.classList.toggle("tom-player-stage-lock", onStage && isPlayer && lockUi);
+}
+
 export function bindTheatreSceneHooks() {
+  syncTheatreStageBodyClasses();
+
   document.addEventListener("wheel", event => {
     if (!isTheatreStage() || !event.target.closest?.("#board")) return;
     event.preventDefault();
@@ -188,7 +199,13 @@ export function bindTheatreSceneHooks() {
   const board = document.getElementById("board");
   if (board) new ResizeObserver(lockTheatreView).observe(board);
 
-  Hooks.on("canvasReady", () => requestAnimationFrame(lockTheatreView));
+  Hooks.on("canvasReady", () => {
+    syncTheatreStageBodyClasses();
+    requestAnimationFrame(lockTheatreView);
+  });
+  Hooks.on(EVENTS.SETTINGS_CHANGED, key => {
+    if (key === "lockPlayerTheatreUi") syncTheatreStageBodyClasses();
+  });
   Hooks.on("canvasPan", lockTheatreView);
   Hooks.on("collapseSidebar", lockTheatreView);
   Hooks.on("updateScene", (scene, diff) => {

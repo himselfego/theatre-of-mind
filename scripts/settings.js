@@ -47,6 +47,7 @@ const SETTINGS_GROUPS = [
       "portraitBreathingEnabled",
       "portraitGrounding",
       "playerDimButton",
+      "lockPlayerTheatreUi",
       "locationTransition",
       "locationTitleMode"
     ]
@@ -269,6 +270,16 @@ Hooks.once("init", () => {
     type: Boolean,
     default: true,
     onChange: () => emitSettingChange("playerDimButton")
+  });
+
+  reg("lockPlayerTheatreUi", {
+    name: game.i18n.localize("TOM.Settings.lockPlayerTheatreUi.name"),
+    hint: game.i18n.localize("TOM.Settings.lockPlayerTheatreUi.hint"),
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true,
+    onChange: () => emitSettingChange("lockPlayerTheatreUi")
   });
 
   reg("locationTransition", {

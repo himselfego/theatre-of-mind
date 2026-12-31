@@ -3,7 +3,7 @@
 #tom-dock {
   position: fixed;
   left: calc(50% - var(--tom-sidebar-w, 0px) / 2);
-  bottom: 14px;
+  bottom: calc(var(--tom-hotbar-h, 0px) + 12px);
   transform: translateX(-50%);
   z-index: 40;
   width: min(860px, calc(100vw - var(--tom-sidebar-w, 0px) - 36px));
@@ -12,11 +12,11 @@
   align-items: center;
   gap: 6px;
   pointer-events: none;
-  transition: left 260ms ease, width 260ms ease;
+  transition: left 260ms ease, bottom 200ms ease, width 260ms ease;
 }
 
 #tom-dock.is-collapsed {
-  width: auto;
+  display: none;
 }
 
 /* Active cast bar floating above dock */
@@ -119,45 +119,6 @@
   background: rgba(220, 60, 60, 0.28) !important;
 }
 
-/* Collapsed compact pill */
-#tom-dock .tom-dock-pill {
-  display: none;
-  align-items: center;
-  gap: 8px;
-  width: auto !important;
-  height: 34px !important;
-  padding: 0 14px !important;
-  margin: 0 !important;
-  border-radius: 999px !important;
-  background: rgba(13, 11, 20, 0.88) !important;
-  border: 1px solid rgba(255, 255, 255, 0.18) !important;
-  color: #f3edf9 !important;
-  font-size: 12px !important;
-  font-weight: 500;
-  cursor: pointer;
-  pointer-events: auto;
-  backdrop-filter: blur(10px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.58);
-  transition: background 140ms ease, transform 120ms ease;
-}
-
-#tom-dock.is-collapsed .tom-dock-pill {
-  display: inline-flex;
-}
-
-#tom-dock .tom-dock-pill:hover {
-  background: rgba(25, 21, 36, 0.95) !important;
-  transform: translateY(-1px);
-}
-
-.tom-dock-pill-count {
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: rgba(240, 201, 117, 0.2);
-  color: #f8dfa2;
-  font-size: 11px;
-}
-
 /* Main expanded dock panel */
 #tom-dock .tom-dock-panel {
   width: 100%;
@@ -231,16 +192,6 @@ body.tom-performance-mode #tom-dock .tom-dock-cast {
   background: rgba(240, 201, 117, 0.25) !important;
   color: #fce9ba !important;
   font-weight: 600;
-}
-
-.tom-dock-curtain-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #ef5350;
-  box-shadow: 0 0 6px rgba(239, 83, 80, 0.85);
-  display: inline-block;
-  flex: 0 0 7px;
 }
 
 .tom-dock-curtain-btn {

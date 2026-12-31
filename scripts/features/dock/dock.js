@@ -77,6 +77,59 @@ export function registerDockSettings() {
   reg(PERSONA_FOLDER_KEY, String, "all");
   reg(LOCATION_FOLDER_KEY, String, "all");
   reg(KEEP_CAST_KEY, Boolean, false);
+
+  game.keybindings.register(MODULE_ID, "toggle-dock", {
+    name: game.i18n.localize("TOM.Dock.keybinding"),
+    editable: [],
+    restricted: true,
+    onDown: () => {
+      toggleDockFromControl();
+      return true;
+    }
+  });
+}
+
+export async function toggleDockFromControl() {
+  if (!game.user?.isGM) return;
+  closeLaunchMenu();
+  if (!isTheatreStage()) {
+    await setSetting(COLLAPSED_KEY, false);
+    renderDock();
+    await openTheatreScene();
+    return;
+  }
+  await setSetting(COLLAPSED_KEY, !isCollapsed());
+  renderDock();
+}
+
+export function registerDockSceneControl() {
+  Hooks.on("getSceneControlButtons", controls => {
+    if (!game.user?.isGM) return;
+    const tokenControl = Array.isArray(controls)
+      ? controls.find(c => c?.name === "token" || c?.name === "tokens")
+      : (controls?.tokens ?? controls?.token);
+    if (!tokenControl) return;
+
+    const tool = {
+      name: "theatreOfMind",
+      title: game.i18n.localize("TOM.Dock.controlButton"),
+      icon: "fa-solid fa-masks-theater",
+      order: 100,
+      button: true,
+      visible: true,
+      onChange: () => {
+        toggleDockFromControl();
+      }
+    };
+
+    if (Array.isArray(tokenControl.tools)) {
+      if (!tokenControl.tools.some(item => item?.name === tool.name)) {
+        tokenControl.tools.push(tool);
+      }
+    } else if (tokenControl.tools && typeof tokenControl.tools === "object") {
+      tokenControl.tools.theatreOfMind = tool;
+    }
+  });
 }
 
 function isCollapsed() {
@@ -111,7 +164,6 @@ function ensureDockRoot() {
   root.id = DOCK_ID;
   root.innerHTML = `
     <div class="tom-dock-cast" data-dock-cast></div>
-    <button type="button" class="tom-dock-pill" data-dock-expand></button>
     <div class="tom-dock-panel" data-dock-panel>
       <div class="tom-dock-header">
         <div class="tom-dock-tabs" role="tablist">
@@ -159,13 +211,6 @@ function ensureDockRoot() {
 }
 
 function bindDockEvents(root) {
-  root.querySelector("[data-dock-expand]")?.addEventListener("click", async event => {
-    event.preventDefault();
-    await setSetting(COLLAPSED_KEY, false);
-    renderDock();
-    await openTheatreScene();
-  });
-
   root.querySelector("[data-dock-collapse]")?.addEventListener("click", async event => {
     event.preventDefault();
     closeLaunchMenu();
@@ -258,20 +303,6 @@ function bindDockEvents(root) {
       event.preventDefault();
     }
   });
-}
-
-function renderCollapsedPill(root, state) {
-  const pill = root.querySelector("[data-dock-expand]");
-  if (!pill) return;
-  const count = state.cast.length;
-  const hasCurtain = !!state.curtain;
-
-  pill.innerHTML = `
-    <i class="fas fa-masks-theater"></i>
-    <span>${escapeHTML(t("pillTitle"))}</span>
-    ${count ? `<span class="tom-dock-pill-count">${escapeHTML(t("onStageCount", { count }))}</span>` : ""}
-    ${hasCurtain ? `<span class="tom-dock-curtain-dot"></span>` : ""}
-  `;
 }
 
 function renderActiveCast(root, state) {
@@ -754,7 +785,6 @@ export function renderDock() {
   const collapsed = isCollapsed();
   root.classList.toggle("is-collapsed", collapsed);
 
-  renderCollapsedPill(root, state);
   renderActiveCast(root, state);
   if (!collapsed) {
     renderHeader(root, state);

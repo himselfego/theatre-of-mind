@@ -390,7 +390,7 @@ body.tom-performance-mode #tom-dock .tom-dock-cast {
   gap: 7px;
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 2px 1px;
+  padding: 4px 3px;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
 }

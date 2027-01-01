@@ -281,27 +281,58 @@ body.tom-text-entry-active #tom-stage-layer .tom-portrait-figure {
   filter: brightness(0.18) saturate(0.15) contrast(1.28) drop-shadow(0 0 14px rgba(240, 201, 117, 0.35)) !important;
 }
 
-/* Name plate */
-.tom-portrait-name {
+/* Unified Top Overlay: Name Plate + GM Hover Toolbar (never overlaps Foundry hotbar!) */
+.tom-portrait-top {
   position: absolute;
-  bottom: 22px;
+  top: 2%;
   left: 50%;
-  transform: translateX(-50%) translateY(4px);
-  z-index: 18;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
   pointer-events: none;
-  padding: 4px 16px;
-  border-radius: 999px;
-  background: rgba(10, 8, 15, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+/* Name plate (hover-only by default, cleanly centered at top of portrait) */
+.tom-portrait-name {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 2px;
+  pointer-events: none;
+  padding: 5px 16px;
+  border-radius: 12px;
+  background: rgba(11, 9, 17, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   color: #f6efe2;
   font-family: var(--tom-display-font, "Cormorant Garamond", serif);
   font-size: var(--tom-name-size, 22px);
   line-height: 1.15;
   white-space: nowrap;
-  backdrop-filter: blur(6px);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.68);
   opacity: 0;
-  transition: opacity 180ms ease, transform 180ms ease, border-color 240ms ease;
+  transform: translateY(-4px);
+  transition: opacity 180ms ease, transform 180ms ease, border-color 220ms ease;
+}
+
+.tom-portrait-name.has-gm-hint {
+  padding: 6px 16px 5px 16px;
+}
+
+.tom-portrait-name-main {
+  display: block;
+  text-align: center;
+}
+
+.tom-portrait-name.is-mystery .tom-portrait-name-main {
+  letter-spacing: 0.24em;
+  padding-left: 0.24em;
+  color: rgba(246, 239, 226, 0.86);
 }
 
 body.tom-performance-mode .tom-portrait-name {
@@ -310,25 +341,27 @@ body.tom-performance-mode .tom-portrait-name {
 
 .tom-portrait-name-gm {
   display: block;
-  margin-top: 1px;
+  padding-top: 2px;
+  border-top: 1px solid rgba(245, 208, 130, 0.22);
+  width: 100%;
   font-family: system-ui, -apple-system, sans-serif;
-  font-size: 10px;
-  line-height: 1.2;
-  letter-spacing: 0.04em;
-  color: rgba(245, 208, 130, 0.9);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: 0.03em;
+  color: rgba(245, 208, 130, 0.92);
   text-align: center;
 }
 
 .tom-portrait-slot:hover .tom-portrait-name,
-.tom-portrait-slot.is-focused .tom-portrait-name,
 #tom-stage-layer.names-always .tom-portrait-name {
   opacity: 1;
-  transform: translateX(-50%) translateY(0);
+  transform: translateY(0);
 }
 
 .tom-portrait-slot.is-focused .tom-portrait-name {
   border-color: rgba(245, 208, 130, 0.55);
-  background: rgba(18, 13, 22, 0.88);
+  background: rgba(18, 13, 22, 0.9);
 }
 
 #tom-stage-layer.names-none .tom-portrait-name,
@@ -337,26 +370,22 @@ body.tom-performance-mode .tom-portrait-name {
   visibility: hidden;
 }
 
-/* GM Hover Mini-Toolbar (Top) */
+/* GM Hover Mini-Toolbar (stacked neatly beneath top name plate) */
 .tom-portrait-toolbar {
-  position: absolute;
-  top: 8%;
-  left: 50%;
-  transform: translate(-50%, 6px);
-  z-index: 30;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 5px;
   opacity: 0;
   pointer-events: none;
+  transform: translateY(-4px);
   transition: opacity 160ms ease, transform 160ms ease;
 }
 
 .tom-portrait-slot:hover .tom-portrait-toolbar {
   opacity: 1;
   pointer-events: auto;
-  transform: translate(-50%, 0);
+  transform: translateY(0);
 }
 
 .tom-toolbar-row {

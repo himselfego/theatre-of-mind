@@ -84,8 +84,8 @@
       },
       "portraitNamesMode": {
         "name": "Portrait name visibility",
-        "hint": "Show character names on hover/focus, always, or never.",
-        "hover": "On hover & focus",
+        "hint": "Show character names on hover only, always, or never.",
+        "hover": "On hover only",
         "always": "Always",
         "none": "Never"
       },

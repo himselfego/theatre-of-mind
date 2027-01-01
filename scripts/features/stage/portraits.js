@@ -341,29 +341,33 @@ function updateSlotVisuals(slot, persona, entry, focusedId) {
   slot.classList.toggle("no-breath", persona.breathing === false);
   slot.style.setProperty("--tom-scale", String(scale));
 
-  // Name plate
+  // Name plate (top of portrait, centered cleanly)
   const nameEl = slot.querySelector(".tom-portrait-name");
   if (nameEl) {
     const publicName = getPersonaPublicName(persona, { silhouette: entry.silhouette });
+    const isMystery = publicName === "???";
     const showGmHint = isGM && (entry.silhouette || isPersonaUnknownToPlayers(persona));
+    nameEl.classList.toggle("is-mystery", isMystery);
+    nameEl.classList.toggle("has-gm-hint", showGmHint);
     nameEl.innerHTML = showGmHint
-      ? `<span class="tom-portrait-name-main">${escapeHTML(publicName)}</span><span class="tom-portrait-name-gm">${escapeHTML(t("gmRealName", { name: persona.name }))}</span>`
+      ? `<span class="tom-portrait-name-main">${escapeHTML(publicName)}</span><span class="tom-portrait-name-gm">${escapeHTML(persona.name)}</span>`
       : `<span class="tom-portrait-name-main">${escapeHTML(publicName)}</span>`;
   }
 
-  // GM Hover Toolbar (top)
+  // GM Hover Toolbar (stacked neatly right under the top name plate)
   if (isGM) {
     renderSlotToolbar(slot, persona, entry, isFocused);
   }
 }
 
 function renderSlotToolbar(slot, persona, entry, isFocused) {
-  let bar = slot.querySelector(".tom-portrait-toolbar");
+  const topWrap = slot.querySelector(".tom-portrait-top") || slot;
+  let bar = topWrap.querySelector(".tom-portrait-toolbar");
   if (!bar) {
     bar = document.createElement("div");
     bar.className = "tom-portrait-toolbar";
     bar.addEventListener("click", handleToolbarClick);
-    slot.appendChild(bar);
+    topWrap.appendChild(bar);
   }
 
   const looks = persona.looks || [];
@@ -383,7 +387,6 @@ function renderSlotToolbar(slot, persona, entry, isFocused) {
     : "";
 
   bar.innerHTML = `
-    ${looksRowHTML}
     <div class="tom-toolbar-row">
       <button type="button" class="tom-tb-btn ${isFocused ? "is-active" : ""}" data-act="focus" title="${escapeHTML(t("focus"))}">${ICONS.focus}</button>
       ${hasMultipleLooks ? `<button type="button" class="tom-tb-btn ${looksOpen ? "is-active" : ""}" data-act="toggle-looks" title="${escapeHTML(t("looks"))}">${ICONS.looks}</button>` : ""}
@@ -395,6 +398,7 @@ function renderSlotToolbar(slot, persona, entry, isFocused) {
       <button type="button" class="tom-tb-btn" data-act="edit" title="${escapeHTML(t("editPersona"))}">${ICONS.edit}</button>
       <button type="button" class="tom-tb-btn is-danger" data-act="remove" title="${escapeHTML(t("remove"))}">${ICONS.remove}</button>
     </div>
+    ${looksRowHTML}
   `;
 }
 
@@ -446,7 +450,9 @@ function createSlotElement(persona) {
   slot.innerHTML = `
     <div class="tom-portrait-halo"></div>
     <div class="tom-portrait-figure"></div>
-    <div class="tom-portrait-name"></div>
+    <div class="tom-portrait-top">
+      <div class="tom-portrait-name"></div>
+    </div>
   `;
 
   if (game.user?.isGM) {

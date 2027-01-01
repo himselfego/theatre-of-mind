@@ -34,6 +34,11 @@ export class PortraitBlinkApp extends HandlebarsApplicationMixin(ApplicationV2) 
     this.onApply = typeof onApply === "function" ? onApply : null;
 
     this.editMode = true;
+    this.zoom = 4.0;
+    this.panX = 0;
+    this.panY = 0;
+    this.focusX = 0.5;
+    this.focusY = 0.24;
     this.manualBlink = 0;
     this.ready = false;
     this.imgW = 0;
@@ -42,6 +47,7 @@ export class PortraitBlinkApp extends HandlebarsApplicationMixin(ApplicationV2) 
     this.baseData = null;
     this.skinProfiles = [];
     this.dragState = null;
+    this.panDrag = null;
     this.blinkQueue = [];
     this.rafId = null;
   }
@@ -58,16 +64,42 @@ export class PortraitBlinkApp extends HandlebarsApplicationMixin(ApplicationV2) 
     this._loadingEl = root.querySelector("[data-blink-loading]");
     this._tipEl = root.querySelector("[data-blink-tip]");
 
-    root.querySelector("[data-tom='mode-edit']")?.addEventListener("click", () => this._setEditMode(true));
+    root.querySelector("[data-tom='mode-edit']")?.addEventListener("click", () => {
+      this._centerOnEyes();
+      this._setEditMode(true);
+    });
     root.querySelector("[data-tom='mode-stage']")?.addEventListener("click", () => this._setEditMode(false));
     root.querySelector("[data-tom='test-blink']")?.addEventListener("click", () => this._triggerBlink());
     root.querySelector("[data-tom='reset-ovals']")?.addEventListener("click", () => {
       if (!this.defaultEyes) return;
       this.eyes = foundry.utils.duplicate(this.defaultEyes);
+      this._centerOnEyes();
       this._rebuildProfiles();
+      this._applyZoomTransform();
       this._renderOverlay();
       this._triggerBlink();
     });
+
+    const zoomInput = root.querySelector("[data-blink-zoom]");
+    zoomInput?.addEventListener("input", () => {
+      this.zoom = Math.max(1.5, Math.min(7, Number(zoomInput.value) || 4));
+      if (!this.editMode) this._setEditMode(true);
+      this._syncZoomControls();
+      this._applyZoomTransform();
+      this._renderOverlay();
+    });
+
+    // Smooth mouse-wheel zoom directly over the face editor stage
+    this._stageEl?.addEventListener("wheel", event => {
+      if (!this.ready) return;
+      event.preventDefault();
+      if (!this.editMode) this._setEditMode(true);
+      const step = event.deltaY < 0 ? 0.5 : -0.5;
+      this.zoom = Math.max(1.5, Math.min(7, Math.round((this.zoom + step) * 4) / 4));
+      this._syncZoomControls();
+      this._applyZoomTransform();
+      this._renderOverlay();
+    }, { passive: false });
 
     const manualInput = root.querySelector("[data-blink-manual]");
     const manualLabel = root.querySelector("[data-blink-manual-label]");
@@ -100,12 +132,46 @@ export class PortraitBlinkApp extends HandlebarsApplicationMixin(ApplicationV2) 
     return super.close(options);
   }
 
+  _centerOnEyes() {
+    if (!this.eyes || this.eyes.length !== 2) return;
+    this.focusX = (this.eyes[0].x + this.eyes[1].x) * 0.5;
+    this.focusY = (this.eyes[0].y + this.eyes[1].y) * 0.5;
+    this.panX = 0;
+    this.panY = 0;
+  }
+
+  _syncZoomControls() {
+    const input = this._root?.querySelector("[data-blink-zoom]");
+    const label = this._root?.querySelector("[data-blink-zoom-label]");
+    const row = this._root?.querySelector("[data-blink-zoom-row]");
+    if (input) input.value = String(this.zoom);
+    if (label) label.textContent = `${this.zoom.toFixed(1)}×`;
+    if (row) row.hidden = !this.editMode;
+  }
+
+  _applyZoomTransform() {
+    if (!this._wrapEl) return;
+    if (!this.editMode) {
+      this._wrapEl.style.transformOrigin = "50% 50%";
+      this._wrapEl.style.transform = "none";
+      return;
+    }
+    const ox = this.focusX * 100;
+    const oy = this.focusY * 100;
+    const tx = (0.5 - this.focusX) * 100;
+    const ty = (0.5 - this.focusY) * 100;
+    this._wrapEl.style.transformOrigin = `${ox.toFixed(2)}% ${oy.toFixed(2)}%`;
+    this._wrapEl.style.transform = `translate(calc(${tx.toFixed(2)}% + ${this.panX.toFixed(1)}px), calc(${ty.toFixed(2)}% + ${this.panY.toFixed(1)}px)) scale(${this.zoom.toFixed(2)})`;
+  }
+
   _setEditMode(on) {
     this.editMode = !!on;
     this._stageEl?.classList.toggle("is-zoomed", this.editMode);
     this._root?.querySelector("[data-tom='mode-edit']")?.classList.toggle("is-active", this.editMode);
     this._root?.querySelector("[data-tom='mode-stage']")?.classList.toggle("is-active", !this.editMode);
     if (this._tipEl) this._tipEl.hidden = !this.editMode;
+    this._syncZoomControls();
+    this._applyZoomTransform();
     this._renderOverlay();
     if (!this.editMode) this._triggerBlink();
   }
@@ -135,7 +201,7 @@ export class PortraitBlinkApp extends HandlebarsApplicationMixin(ApplicationV2) 
       if (!this._canvas?.isConnected) return;
       const nw = Math.max(2, img.naturalWidth || img.width);
       const nh = Math.max(2, img.naturalHeight || img.height);
-      const scale = Math.min(1, 768 / Math.max(nw, nh));
+      const scale = Math.min(1, 1024 / Math.max(nw, nh));
       this.imgW = Math.max(4, Math.round(nw * scale));
       this.imgH = Math.max(4, Math.round(nh * scale));
 
@@ -169,12 +235,15 @@ export class PortraitBlinkApp extends HandlebarsApplicationMixin(ApplicationV2) 
       this.defaultEyes = defaultEyesFromAnatomy(anatomy, this.imgW / this.imgH);
       if (!this.eyes) this.eyes = foundry.utils.duplicate(this.defaultEyes);
 
-      const zoomX = Math.round(((this.eyes[0].x + this.eyes[1].x) * 0.5) * 100);
-      const zoomY = Math.round(((this.eyes[0].y + this.eyes[1].y) * 0.5) * 100);
-      if (this._wrapEl) this._wrapEl.style.transformOrigin = `${zoomX}% ${zoomY}%`;
+      // Auto-pick a generous macro zoom based on inter-eye distance so tall 3/4 portraits zoom right onto the eyes!
+      const eyeDist = Math.max(0.06, Math.hypot(this.eyes[1].x - this.eyes[0].x, this.eyes[1].y - this.eyes[0].y));
+      this.zoom = Math.max(2.5, Math.min(5.5, Math.round((0.40 / eyeDist) * 4) / 4));
+      this._centerOnEyes();
 
       this.ready = true;
       if (this._loadingEl) this._loadingEl.hidden = true;
+      this._syncZoomControls();
+      this._applyZoomTransform();
       this._rebuildProfiles();
       this._renderOverlay();
       this._triggerBlink();
@@ -199,7 +268,15 @@ export class PortraitBlinkApp extends HandlebarsApplicationMixin(ApplicationV2) 
       return;
     }
 
-    const handleR = Math.max(2.6, this.imgW / 185);
+    // Keep handles & strokes visually crisp and constant on screen at any zoom (1.5x..7x)!
+    const zoomScale = this.editMode ? Math.max(1, this.zoom) : 1;
+    const baseUnit = this.imgW / 180;
+    const handleR = Math.max(1.1, (baseUnit * 2.1) / zoomScale);
+    const ovalStroke = Math.max(0.35, (baseUnit * 0.65) / zoomScale);
+    const axisStroke = Math.max(0.25, (baseUnit * 0.42) / zoomScale);
+    const handleStroke = Math.max(0.3, (baseUnit * 0.48) / zoomScale);
+    const dashLen = Math.max(0.8, (baseUnit * 1.1) / zoomScale);
+
     this._svg.innerHTML = this.eyes.map((eye, idx) => {
       const cx = eye.x * this.imgW;
       const cy = eye.y * this.imgH;
@@ -208,13 +285,13 @@ export class PortraitBlinkApp extends HandlebarsApplicationMixin(ApplicationV2) 
       const deg = (eye.angle * 180) / Math.PI;
       return `
         <g transform="translate(${cx.toFixed(2)}, ${cy.toFixed(2)}) rotate(${deg.toFixed(2)})">
-          <ellipse class="tom-eye-oval" cx="0" cy="0" rx="${rx.toFixed(2)}" ry="${ry.toFixed(2)}" data-eye="${idx}" data-handle="move" />
-          <line class="tom-eye-axis" x1="${(-rx).toFixed(2)}" y1="0" x2="${rx.toFixed(2)}" y2="0" />
-          <line class="tom-eye-axis" x1="0" y1="${(-ry).toFixed(2)}" x2="0" y2="${ry.toFixed(2)}" />
-          <circle class="tom-eye-handle is-rot" cx="${rx.toFixed(2)}" cy="0" r="${handleR.toFixed(2)}" data-eye="${idx}" data-handle="rx-right" />
-          <circle class="tom-eye-handle is-rot" cx="${(-rx).toFixed(2)}" cy="0" r="${handleR.toFixed(2)}" data-eye="${idx}" data-handle="rx-left" />
-          <circle class="tom-eye-handle is-ry" cx="0" cy="${(-ry).toFixed(2)}" r="${handleR.toFixed(2)}" data-eye="${idx}" data-handle="ry-top" />
-          <circle class="tom-eye-handle is-ry" cx="0" cy="${ry.toFixed(2)}" r="${handleR.toFixed(2)}" data-eye="${idx}" data-handle="ry-bot" />
+          <ellipse class="tom-eye-oval" cx="0" cy="0" rx="${rx.toFixed(2)}" ry="${ry.toFixed(2)}" style="stroke-width:${ovalStroke.toFixed(2)}" data-eye="${idx}" data-handle="move" />
+          <line class="tom-eye-axis" x1="${(-rx).toFixed(2)}" y1="0" x2="${rx.toFixed(2)}" y2="0" style="stroke-width:${axisStroke.toFixed(2)};stroke-dasharray:${dashLen.toFixed(2)} ${dashLen.toFixed(2)}" />
+          <line class="tom-eye-axis" x1="0" y1="${(-ry).toFixed(2)}" x2="0" y2="${ry.toFixed(2)}" style="stroke-width:${axisStroke.toFixed(2)};stroke-dasharray:${dashLen.toFixed(2)} ${dashLen.toFixed(2)}" />
+          <circle class="tom-eye-handle is-rot" cx="${rx.toFixed(2)}" cy="0" r="${handleR.toFixed(2)}" style="stroke-width:${handleStroke.toFixed(2)}" data-eye="${idx}" data-handle="rx-right" />
+          <circle class="tom-eye-handle is-rot" cx="${(-rx).toFixed(2)}" cy="0" r="${handleR.toFixed(2)}" style="stroke-width:${handleStroke.toFixed(2)}" data-eye="${idx}" data-handle="rx-left" />
+          <circle class="tom-eye-handle is-ry" cx="0" cy="${(-ry).toFixed(2)}" r="${handleR.toFixed(2)}" style="stroke-width:${handleStroke.toFixed(2)}" data-eye="${idx}" data-handle="ry-top" />
+          <circle class="tom-eye-handle is-ry" cx="0" cy="${ry.toFixed(2)}" r="${handleR.toFixed(2)}" style="stroke-width:${handleStroke.toFixed(2)}" data-eye="${idx}" data-handle="ry-bot" />
         </g>
       `;
     }).join("");
@@ -233,7 +310,19 @@ export class PortraitBlinkApp extends HandlebarsApplicationMixin(ApplicationV2) 
     this._svg.addEventListener("pointerdown", event => {
       if (!this.editMode || !this.ready || !this.eyes) return;
       const target = event.target.closest("[data-handle]");
-      if (!target) return;
+      if (!target) {
+        // Dragging empty background pans the zoomed view smoothly!
+        event.preventDefault();
+        this._svg.setPointerCapture?.(event.pointerId);
+        this.panDrag = {
+          startX: event.clientX,
+          startY: event.clientY,
+          origPanX: this.panX,
+          origPanY: this.panY
+        };
+        this._wrapEl?.classList.add("is-panning");
+        return;
+      }
       event.preventDefault();
       this._svg.setPointerCapture?.(event.pointerId);
       const eyeIdx = Number(target.dataset.eye);
@@ -249,6 +338,13 @@ export class PortraitBlinkApp extends HandlebarsApplicationMixin(ApplicationV2) 
     });
 
     this._svg.addEventListener("pointermove", event => {
+      if (this.panDrag) {
+        event.preventDefault();
+        this.panX = this.panDrag.origPanX + (event.clientX - this.panDrag.startX);
+        this.panY = this.panDrag.origPanY + (event.clientY - this.panDrag.startY);
+        this._applyZoomTransform();
+        return;
+      }
       if (!this.dragState) return;
       event.preventDefault();
       const pt = this._clientToImageXY(event.clientX, event.clientY);
@@ -281,6 +377,11 @@ export class PortraitBlinkApp extends HandlebarsApplicationMixin(ApplicationV2) 
     });
 
     const finish = () => {
+      if (this.panDrag) {
+        this.panDrag = null;
+        this._wrapEl?.classList.remove("is-panning");
+        return;
+      }
       if (!this.dragState) return;
       this.dragState = null;
       this._rebuildProfiles();

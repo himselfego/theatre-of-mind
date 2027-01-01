@@ -338,6 +338,206 @@ export function removeBackground(sourceRgba, width, height, {
   };
 }
 
+// Bilinear resize of a 1-channel alpha mask (used to keep interactive AI preview at 60fps).
+export function downsampleAlphaMask(mask, srcW, srcH, dstW, dstH) {
+  if (srcW === dstW && srcH === dstH) return new Uint8Array(mask);
+  const out = new Uint8Array(dstW * dstH);
+  const scaleX = srcW / dstW;
+  const scaleY = srcH / dstH;
+  for (let y = 0; y < dstH; y++) {
+    const sy = Math.min(srcH - 1, (y + 0.5) * scaleY - 0.5);
+    const y0 = Math.max(0, Math.floor(sy));
+    const y1 = Math.min(srcH - 1, y0 + 1);
+    const fy = Math.max(0, sy - y0);
+    for (let x = 0; x < dstW; x++) {
+      const sx = Math.min(srcW - 1, (x + 0.5) * scaleX - 0.5);
+      const x0 = Math.max(0, Math.floor(sx));
+      const x1 = Math.min(srcW - 1, x0 + 1);
+      const fx = Math.max(0, sx - x0);
+      const v00 = mask[y0 * srcW + x0];
+      const v10 = mask[y0 * srcW + x1];
+      const v01 = mask[y1 * srcW + x0];
+      const v11 = mask[y1 * srcW + x1];
+      const top = v00 + (v10 - v00) * fx;
+      const bot = v01 + (v11 - v01) * fx;
+      out[y * dstW + x] = clampByte(top + (bot - top) * fy);
+    }
+  }
+  return out;
+}
+
+// Paint normalized erase/restore brush strokes softly onto a working alpha matte.
+function applyBrushStrokes(alpha, width, height, strokes) {
+  if (!Array.isArray(strokes) || !strokes.length) return;
+  const minDim = Math.min(width, height);
+
+  const stamp = (cx, cy, radius, mode) => {
+    const r = Math.max(1.5, radius);
+    const rSq = r * r;
+    const x0 = Math.max(0, Math.floor(cx - r));
+    const x1 = Math.min(width - 1, Math.ceil(cx + r));
+    const y0 = Math.max(0, Math.floor(cy - r));
+    const y1 = Math.min(height - 1, Math.ceil(cy + r));
+    const isErase = mode === "erase";
+
+    for (let y = y0; y <= y1; y++) {
+      const dy = y - cy;
+      const row = y * width;
+      for (let x = x0; x <= x1; x++) {
+        const dx = x - cx;
+        const dSq = dx * dx + dy * dy;
+        if (dSq > rSq) continue;
+        const dist = Math.sqrt(dSq) / r;
+        // Soft circular brush: full strength inside 55% radius, smooth falloff to edge
+        const strength = dist <= 0.55 ? 1 : (1 - (dist - 0.55) / 0.45);
+        const soft = strength * strength * (3 - 2 * strength);
+        const idx = row + x;
+        if (isErase) {
+          const cap = Math.round(255 * (1 - soft));
+          if (alpha[idx] > cap) alpha[idx] = cap;
+        } else {
+          const floor = Math.round(255 * soft);
+          if (alpha[idx] < floor) alpha[idx] = floor;
+        }
+      }
+    }
+  };
+
+  for (const stroke of strokes) {
+    const pts = stroke?.points;
+    if (!Array.isArray(pts) || !pts.length) continue;
+    const radius = Math.max(2, (Number(stroke.radius) || 0.04) * minDim);
+    const step = Math.max(1, radius * 0.35);
+
+    let prevX = pts[0].x * (width - 1);
+    let prevY = pts[0].y * (height - 1);
+    stamp(prevX, prevY, radius, stroke.mode);
+
+    for (let i = 1; i < pts.length; i++) {
+      const nx = pts[i].x * (width - 1);
+      const ny = pts[i].y * (height - 1);
+      const segLen = Math.hypot(nx - prevX, ny - prevY);
+      const steps = Math.max(1, Math.ceil(segLen / step));
+      for (let s = 1; s <= steps; s++) {
+        const t = s / steps;
+        stamp(prevX + (nx - prevX) * t, prevY + (ny - prevY) * t, radius, stroke.mode);
+      }
+      prevX = nx;
+      prevY = ny;
+    }
+  }
+}
+
+/**
+ * Apply an AI alpha matte (0..255 per pixel) with edge refinement, optional touch-up brush strokes,
+ * local painterly background color decontamination (despill), and bottom-flush auto-trim.
+ */
+export function applyAiMask(sourceRgba, aiMask, width, height, {
+  edgeBias = 0,
+  decontaminate = true,
+  strokes = [],
+  trim = false
+} = {}) {
+  const total = width * height;
+  const out = new Uint8ClampedArray(sourceRgba);
+  const alpha = new Uint8Array(total);
+
+  // Shift soft matte gently (-50 tightens edges / removes stray haze, +50 expands wisps)
+  const shift = Number(edgeBias) * 2.2;
+  for (let i = 0; i < total; i++) {
+    const origA = sourceRgba[i * 4 + 3];
+    if (origA === 0) {
+      alpha[i] = 0;
+      continue;
+    }
+    const raw = aiMask[i];
+    // Preserve clean 0 and 255 plateaus while shifting transitional values smoothly
+    let a = raw;
+    if (shift !== 0) {
+      a = raw <= 2 && shift <= 0 ? 0 : (raw >= 253 && shift >= 0 ? 255 : clampByte(raw + shift));
+    }
+    alpha[i] = Math.round((a * origA) / 255);
+  }
+
+  applyBrushStrokes(alpha, width, height, strokes);
+
+  // Local background color decontamination for semi-transparent edge pixels (works on painted/multi-color backgrounds!)
+  if (decontaminate) {
+    const bgKnown = new Uint8Array(total);
+    const bgR = new Uint8Array(total);
+    const bgG = new Uint8Array(total);
+    const bgB = new Uint8Array(total);
+
+    for (let i = 0; i < total; i++) {
+      if (alpha[i] < 18 && sourceRgba[i * 4 + 3] > 128) {
+        bgKnown[i] = 1;
+        bgR[i] = sourceRgba[i * 4];
+        bgG[i] = sourceRgba[i * 4 + 1];
+        bgB[i] = sourceRgba[i * 4 + 2];
+      }
+    }
+
+    // 4-pass local propagation carries each brushstroke's exact local bg color into the hair/fur edge fringe.
+    for (let pass = 1; pass <= 4; pass++) {
+      for (let y = 0; y < height; y++) {
+        const row = y * width;
+        for (let x = 0; x < width; x++) {
+          const i = row + x;
+          if (bgKnown[i] || alpha[i] >= 248) continue;
+          let sumR = 0, sumG = 0, sumB = 0, cnt = 0;
+          if (x > 0 && bgKnown[i - 1] === pass) { sumR += bgR[i - 1]; sumG += bgG[i - 1]; sumB += bgB[i - 1]; cnt++; }
+          if (x + 1 < width && bgKnown[i + 1] === pass) { sumR += bgR[i + 1]; sumG += bgG[i + 1]; sumB += bgB[i + 1]; cnt++; }
+          if (y > 0 && bgKnown[i - width] === pass) { sumR += bgR[i - width]; sumG += bgG[i - width]; sumB += bgB[i - width]; cnt++; }
+          if (y + 1 < height && bgKnown[i + width] === pass) { sumR += bgR[i + width]; sumG += bgG[i + width]; sumB += bgB[i + width]; cnt++; }
+          if (cnt > 0) {
+            bgKnown[i] = pass + 1;
+            bgR[i] = Math.round(sumR / cnt);
+            bgG[i] = Math.round(sumG / cnt);
+            bgB[i] = Math.round(sumB / cnt);
+          }
+        }
+      }
+    }
+
+    for (let i = 0; i < total; i++) {
+      const aByte = alpha[i];
+      const o = i * 4;
+      out[o + 3] = aByte;
+      if (aByte > 0 && aByte < 248 && bgKnown[i] > 1) {
+        const a = Math.max(0.24, aByte / 255);
+        out[o] = clampByte((out[o] - (1 - a) * bgR[i]) / a);
+        out[o + 1] = clampByte((out[o + 1] - (1 - a) * bgG[i]) / a);
+        out[o + 2] = clampByte((out[o + 2] - (1 - a) * bgB[i]) / a);
+      }
+    }
+  } else {
+    for (let i = 0; i < total; i++) {
+      out[i * 4 + 3] = alpha[i];
+    }
+  }
+
+  const bounds = trim
+    ? computeTrimBounds(out, width, height)
+    : { x: 0, y: 0, width, height, empty: false };
+
+  if (!trim || bounds.empty || (bounds.x === 0 && bounds.y === 0 && bounds.width === width && bounds.height === height)) {
+    return { data: out, width, height, bounds };
+  }
+
+  const trimmed = new Uint8ClampedArray(bounds.width * bounds.height * 4);
+  for (let row = 0; row < bounds.height; row++) {
+    const srcStart = ((bounds.y + row) * width + bounds.x) * 4;
+    const dstStart = row * bounds.width * 4;
+    trimmed.set(out.subarray(srcStart, srcStart + bounds.width * 4), dstStart);
+  }
+  return {
+    data: trimmed,
+    width: bounds.width,
+    height: bounds.height,
+    bounds
+  };
+}
+
 // Compute a clean Foundry upload folder & filename next to the source image (or world fallback).
 export function resolveCutoutUploadTarget(sourcePath, worldId = "world") {
   const clean = String(sourcePath || "").split("?")[0].trim();

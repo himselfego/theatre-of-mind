@@ -17,7 +17,6 @@ import {
   getPersona,
   updatePersona
 } from "./store.js";
-import { PortraitCutoutApp } from "./cutout.js";
 import { disposeVideo } from "../../lib/media.js";
 
 const ApplicationV2 = foundry.applications.api.ApplicationV2;
@@ -26,7 +25,7 @@ const HandlebarsApplicationMixin = foundry.applications.api.HandlebarsApplicatio
 export class PersonaEditorApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     classes: ["tom-persona-editor"],
-    position: { width: 760, height: "auto" },
+    position: { width: 720, height: "auto" },
     window: { resizable: true }
   };
 
@@ -149,7 +148,6 @@ export class PersonaEditorApp extends HandlebarsApplicationMixin(ApplicationV2) 
         if (firstMediaInput && !firstMediaInput.value.trim()) {
           firstMediaInput.value = actorImg;
           this._syncPreview(root, actorImg);
-          this._syncLookButtons(root.querySelector("[data-looks-list]"));
         }
       }
     });
@@ -191,28 +189,10 @@ export class PersonaEditorApp extends HandlebarsApplicationMixin(ApplicationV2) 
           callback: path => {
             input.value = path;
             this._syncPreview(root, path);
-            this._syncLookButtons(looksList);
             const nameInput = root.querySelector("[data-field='name']");
             if (path && !nameInput.value.trim()) nameInput.value = nameFromPath(path);
           }
         });
-        return;
-      }
-
-      if (event.target.closest("[data-tom='cutout-look']")) {
-        event.preventDefault();
-        const input = row.querySelector("[data-look-field='media']");
-        const mediaPath = input?.value.trim() || "";
-        if (!mediaPath) return ui.notifications.warn(t("needImage"));
-        if (isVideoPath(mediaPath)) return ui.notifications.warn(t("cutoutOnlyImages"));
-        new PortraitCutoutApp({
-          mediaPath,
-          onApplied: newPath => {
-            input.value = newPath;
-            this._syncPreview(root, newPath);
-            this._syncLookButtons(looksList);
-          }
-        }).render({ force: true });
         return;
       }
 
@@ -242,10 +222,7 @@ export class PersonaEditorApp extends HandlebarsApplicationMixin(ApplicationV2) 
 
     looksList?.addEventListener("change", event => {
       const input = event.target.closest("[data-look-field='media']");
-      if (input) {
-        this._syncPreview(root, input.value.trim());
-        this._syncLookButtons(looksList);
-      }
+      if (input) this._syncPreview(root, input.value.trim());
     });
 
     root.querySelector("[data-tom='add-look']")?.addEventListener("click", event => {
@@ -281,9 +258,6 @@ export class PersonaEditorApp extends HandlebarsApplicationMixin(ApplicationV2) 
         <button type="button" data-tom="pick-look-media" title="${escapeHTML(t("image"))}">
           <i class="fas fa-file-image"></i>
         </button>
-        <button type="button" data-tom="cutout-look" title="${escapeHTML(t("cutout"))}" disabled>
-          <i class="fas fa-scissors"></i>
-        </button>
       </div>
       <input type="number" class="tom-look-scale" data-look-field="scale" min="0.4" max="1.6" step="0.05" placeholder="1.0" title="${escapeHTML(t("lookScaleHint"))}" value="">
       <button type="button" class="tom-look-remove" data-tom="remove-look" title="${escapeHTML(t("delete"))}">
@@ -299,11 +273,6 @@ export class PersonaEditorApp extends HandlebarsApplicationMixin(ApplicationV2) 
     rows.forEach(row => {
       const btn = row.querySelector("[data-tom='remove-look']");
       if (btn) btn.disabled = single;
-      const cutBtn = row.querySelector("[data-tom='cutout-look']");
-      if (cutBtn) {
-        const media = row.querySelector("[data-look-field='media']")?.value.trim() || "";
-        cutBtn.disabled = !media || isVideoPath(media);
-      }
     });
   }
 

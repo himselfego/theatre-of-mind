@@ -11,7 +11,6 @@ export {
   escapeHTML,
   nameFromPath,
   fileToSrc,
-  FilePickerClass,
   pickFile,
   contextMenu,
   menuItem,

@@ -2,11 +2,11 @@
   "id": "theatre-of-mind",
   "title": "Theatre of Mind",
   "description": "Theatre of Mind stage for Foundry VTT: portraits with looks & video support, locations with transitions, curtain, and GM dock.",
-  "version": "2.1.3",
+  "version": "2.1.4",
   "url": "https://github.com/himselfego/theatre-of-mind",
   "bugs": "https://github.com/himselfego/theatre-of-mind/issues",
   "manifest": "https://github.com/himselfego/theatre-of-mind/releases/latest/download/module.json",
-  "download": "https://github.com/himselfego/theatre-of-mind/releases/download/v2.1.3/theatre-of-mind.zip",
+  "download": "https://github.com/himselfego/theatre-of-mind/releases/download/v2.1.4/theatre-of-mind.zip",
   "library": false,
   "socket": true,
   "compatibility": {

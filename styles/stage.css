@@ -35,20 +35,44 @@ body.tom-camera-zoom #board {
   display: none;
 }
 
-/* Soft theatrical focus backdrop */
+/* Soft 3-stage theatrical backdrop: empty (0%) -> portraits present (dim) -> speaker focus (+depth & blur) */
 #tom-stage-layer .tom-stage-backdrop {
   position: absolute;
   inset: 0;
   z-index: 0;
   pointer-events: none;
   backdrop-filter: blur(0px);
-  background: rgba(5, 4, 10, 0);
-  transition: backdrop-filter 420ms ease, background 420ms ease;
+  transition: backdrop-filter 420ms ease;
+}
+
+#tom-stage-layer .tom-stage-backdrop::before,
+#tom-stage-layer .tom-stage-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 420ms ease;
+}
+
+#tom-stage-layer .tom-stage-backdrop::before {
+  background: radial-gradient(ellipse at 50% 48%, rgba(6, 5, 12, 0.62) 0%, rgba(4, 3, 9, 0.96) 100%);
+}
+
+#tom-stage-layer .tom-stage-backdrop::after {
+  background: radial-gradient(ellipse at 50% 56%, rgba(8, 6, 14, 0.14) 0%, rgba(3, 2, 7, 0.42) 100%);
+}
+
+#tom-stage-layer.has-portraits:not(.is-player-dimmed) .tom-stage-backdrop::before {
+  opacity: var(--tom-backdrop-dim, 0.25);
+}
+
+#tom-stage-layer.has-portraits.has-focus:not(.is-player-dimmed) .tom-stage-backdrop::after {
+  opacity: 1;
 }
 
 #tom-stage-layer.has-portraits.has-focus.use-focus-blur:not(.is-player-dimmed) .tom-stage-backdrop {
-  backdrop-filter: blur(5px);
-  background: radial-gradient(ellipse at 50% 60%, rgba(12, 10, 18, 0.1) 0%, rgba(4, 3, 8, 0.5) 100%);
+  backdrop-filter: blur(4px);
 }
 
 body.tom-performance-mode #tom-stage-layer .tom-stage-backdrop {
@@ -189,7 +213,7 @@ body.tom-performance-mode #tom-stage-layer .tom-stage-backdrop {
 
 .tom-portrait-slot.is-focused {
   z-index: 12;
-  transform: translateY(-8px) scale(1.07);
+  transform: translateY(-3px) scale(1.025);
 }
 
 .tom-portrait-slot.is-focused .tom-portrait-halo {
@@ -241,7 +265,7 @@ body.tom-performance-mode .tom-portrait-slot.is-backstage .tom-portrait-figure {
 /* Per-portrait Close-up override */
 .tom-portrait-slot.is-closeup {
   z-index: 15 !important;
-  transform: translateY(-10px) scale(1.22) !important;
+  transform: translateY(-6px) scale(1.12) !important;
 }
 
 .tom-portrait-slot.is-closeup .tom-portrait-halo {

@@ -165,14 +165,15 @@ function applyCameraFocus(focusedId = "") {
     ? ((idx / (count - 1)) * 2 - 1) // -1 (left) .. 0 (center) .. +1 (right)
     : 0;
 
-  const scale = 1.07;
-  // Keep pan strictly within the scale overflow margin so canvas edges never peek in.
-  const maxPanX = Math.min(36, Math.floor(window.innerWidth * 0.022));
+  const boardScale = 1.045;
+  const railScale = 1.015;
+  // Subtle lens push on background + gentle parallax shift on rail (never balloons the speaker).
+  const maxPanX = Math.min(24, Math.floor(window.innerWidth * 0.015));
   const tx = Math.round(-normPos * maxPanX);
-  const tyBoard = Math.min(10, Math.floor(window.innerHeight * 0.01));
+  const tyBoard = Math.min(7, Math.floor(window.innerHeight * 0.007));
 
-  if (board) board.style.transform = `scale(${scale}) translate3d(${tx}px, ${tyBoard}px, 0)`;
-  if (rail) rail.style.transform = `scale(${scale}) translate3d(${tx}px, 0px, 0)`;
+  if (board) board.style.transform = `scale(${boardScale}) translate3d(${tx}px, ${tyBoard}px, 0)`;
+  if (rail) rail.style.transform = `scale(${railScale}) translate3d(${Math.round(tx * 0.65)}px, 0px, 0)`;
 }
 
 function shouldUseLivingGl() {
@@ -255,6 +256,7 @@ function applyStageClasses() {
   const breathingOn = !!getSetting("portraitBreathingEnabled", true);
   const depthMode = String(getSetting("portraitDepthMode", "auto") || "auto");
   const focusBlurOn = !!getSetting("portraitFocusBlur", true);
+  const backdropDim = Math.max(0, Math.min(0.7, Number(getSetting("stageBackdropDim", 0.25)) || 0));
   const groundingOn = !!getSetting("portraitGrounding", true);
   const showDimBtn = onStage && !hideAll && hasPortraits && !game.user?.isGM && !!getSetting("playerDimButton", true);
 
@@ -272,6 +274,7 @@ function applyStageClasses() {
     layer.classList.toggle("names-always", namesMode === "always");
     layer.classList.toggle("names-none", namesMode === "none");
     layer.style.setProperty("--tom-name-size", `${nameSize}px`);
+    layer.style.setProperty("--tom-backdrop-dim", String(backdropDim));
     applyLocationLighting(layer, state);
   }
 

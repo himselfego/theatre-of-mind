@@ -95,7 +95,11 @@
       },
       "cameraFocusZoom": {
         "name": "Smooth camera zoom on focus",
-        "hint": "Gently zooms and pans the scene and portraits toward the focused speaker."
+        "hint": "Gently zooms and pans the scene background toward the focused speaker without overscaling the portrait."
+      },
+      "stageBackdropDim": {
+        "name": "Background dim when portraits are shown",
+        "hint": "Softly dims and vignettes the location background while portraits are on stage (always 0% on an empty scene)."
       },
       "portraitFocusBlur": {
         "name": "Blur background on speaker focus",

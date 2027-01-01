@@ -43,6 +43,7 @@ const SETTINGS_GROUPS = [
       "portraitNamesMode",
       "newPersonasUnknown",
       "cameraFocusZoom",
+      "stageBackdropDim",
       "portraitFocusBlur",
       "portraitBreathingEnabled",
       "portraitDepthMode",
@@ -232,6 +233,17 @@ Hooks.once("init", () => {
     type: Boolean,
     default: true,
     onChange: () => emitSettingChange("cameraFocusZoom")
+  });
+
+  reg("stageBackdropDim", {
+    name: game.i18n.localize("TOM.Settings.stageBackdropDim.name"),
+    hint: game.i18n.localize("TOM.Settings.stageBackdropDim.hint"),
+    scope: "world",
+    config: true,
+    type: Number,
+    default: 0.25,
+    range: { min: 0, max: 0.7, step: 0.05 },
+    onChange: () => emitSettingChange("stageBackdropDim")
   });
 
   reg("portraitFocusBlur", {

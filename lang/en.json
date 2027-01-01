@@ -102,8 +102,19 @@
         "hint": "Softly blurs and vignettes the location background while a speaker is focused."
       },
       "portraitBreathingEnabled": {
-        "name": "Subtle portrait breathing",
-        "hint": "Adds a barely noticeable idle breathing motion to static portraits. Can also be disabled per persona."
+        "name": "Living portrait breathing",
+        "hint": "Anatomy-aware chest and shoulder breathing without stretching the face or legs. Can also be disabled per persona."
+      },
+      "portraitDepthMode": {
+        "name": "2.5D portrait depth",
+        "hint": "Subtle 2.5D relief parallax for static portraits (automatically disabled in Performance mode).",
+        "auto": "Gentle camera drift (auto)",
+        "mouse": "Cursor parallax + drift",
+        "off": "Off"
+      },
+      "locationLightingEnabled": {
+        "name": "Location-matched portrait lighting",
+        "hint": "Automatically tints and rim-lights portraits to match the active location's lighting preset or palette."
       },
       "portraitGrounding": {
         "name": "Soft portrait bottom fade",
@@ -179,6 +190,23 @@
       "folder": "Folder",
       "transition": "Transition",
       "transitionDefault": "World default",
+      "lighting": "Portrait lighting",
+      "lightingPreset": "Light mode",
+      "lightingDetect": "From image",
+      "lightingDetectHint": "Automatically suggest rim-light colors from the location background",
+      "lightingLeft": "Left light",
+      "lightingRight": "Right light",
+      "lightingIntensity": "Intensity",
+      "lightingSuggestedAuto": "Sampled from background",
+      "lightingSuggestedMood": "Suggested mood: {mood}",
+      "lightingPreset_auto": "Auto (from location background)",
+      "lightingPreset_none": "Off",
+      "lightingPreset_neon": "Club neon (magenta / cyan)",
+      "lightingPreset_bar": "Warm bar / Elysium",
+      "lightingPreset_street": "Night streetlamp",
+      "lightingPreset_crimson": "Crimson / tension",
+      "lightingPreset_sirens": "Police sirens",
+      "lightingPreset_custom": "Custom colors",
       "tags": "Tags",
       "tagsPlaceholder": "Elysium, Night, Port...",
       "outdoors": "Outdoors (show scene weather)",

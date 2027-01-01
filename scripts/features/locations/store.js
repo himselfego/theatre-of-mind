@@ -1,5 +1,6 @@
 import { EVENTS, LOCATION_TRANSITIONS } from "../../core/constants.js";
 import { SETTING_KEY, parseTags, t } from "./shared.js";
+import { normalizeLocationLighting } from "./lighting.js";
 import { createLibraryStore } from "../../lib/libraryStore.js";
 import {
   folderSelectOptions as folderSelectOptionsFrom,
@@ -24,6 +25,7 @@ function normalizeLocation(raw = {}) {
     outdoors: !!raw.outdoors,
     showTitle: raw.showTitle !== false,
     transition: normalizeTransition(raw.transition),
+    lighting: normalizeLocationLighting(raw.lighting),
     favorite: !!raw.favorite,
     tags: parseTags(raw.tags)
   };

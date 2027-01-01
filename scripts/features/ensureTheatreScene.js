@@ -114,6 +114,7 @@ export async function ensureTheatreSceneDocument() {
     const patch = {};
     if (scene.padding !== 0) patch.padding = 0;
     if (scene.tokenVision) patch.tokenVision = false;
+    if (colorHex(scene.backgroundColor) !== "#000000") patch.backgroundColor = "#000000";
     if (Object.keys(patch).length) await scene.update(patch);
   }
   try {
@@ -154,19 +155,30 @@ function lockedView() {
   const { sceneWidth, sceneHeight, sceneX, sceneY } = dims;
   const { width, height } = screen;
   if (!(sceneWidth > 0 && sceneHeight > 0 && width > 0 && height > 0)) return null;
+  // Tiny 0.2% overscan prevents 1px sub-pixel edge gaps during transitions and odd viewport sizes.
+  const coverScale = Math.max(width / sceneWidth, height / sceneHeight) * 1.002;
   return {
     x: sceneX + sceneWidth / 2,
     y: sceneY + sceneHeight / 2,
-    scale: Math.max(width / sceneWidth, height / sceneHeight)
+    scale: coverScale
   };
 }
 
 function lockTheatreView() {
-  if (!canvas?.ready || !isTheatreStage() || lockingView) return;
+  if (!canvas?.stage || !isTheatreStage() || lockingView) return;
   const next = lockedView();
   if (!next) return;
-  const cur = canvas.scene?._viewPosition;
-  if (cur && Math.abs(cur.x - next.x) < 0.5 && Math.abs(cur.y - next.y) < 0.5 && Math.abs((cur.scale ?? 0) - next.scale) < 0.0005) {
+  const stageScale = canvas.stage.scale?.x;
+  const stageX = canvas.stage.pivot?.x;
+  const stageY = canvas.stage.pivot?.y;
+  if (
+    Number.isFinite(stageScale) &&
+    Number.isFinite(stageX) &&
+    Number.isFinite(stageY) &&
+    Math.abs(stageX - next.x) < 0.5 &&
+    Math.abs(stageY - next.y) < 0.5 &&
+    Math.abs(stageScale - next.scale) < 0.0005
+  ) {
     return;
   }
   lockingView = true;
@@ -199,8 +211,13 @@ export function bindTheatreSceneHooks() {
   const board = document.getElementById("board");
   if (board) new ResizeObserver(lockTheatreView).observe(board);
 
+  Hooks.on("canvasInit", () => {
+    syncTheatreStageBodyClasses();
+    lockTheatreView();
+  });
   Hooks.on("canvasReady", () => {
     syncTheatreStageBodyClasses();
+    lockTheatreView();
     requestAnimationFrame(lockTheatreView);
   });
   Hooks.on(EVENTS.SETTINGS_CHANGED, key => {

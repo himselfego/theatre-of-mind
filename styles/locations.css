@@ -114,6 +114,110 @@
   inset: 0;
 }
 
+.tom-loc-preview-glow {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+
+.tom-loc-lighting {
+  margin: 2px 0;
+  padding: 8px 10px 10px;
+  border: 1px solid rgba(128, 128, 128, 0.28);
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tom-loc-lighting legend {
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tom-loc-light-preset-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+}
+
+.tom-loc-light-preset-row select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tom-location-editor .tom-loc-detect-btn {
+  flex: 0 0 auto;
+  width: auto;
+  height: var(--control-height, 2rem);
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.tom-loc-light-colors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.tom-loc-light-colors[hidden],
+.tom-loc-light-intensity[hidden] {
+  display: none !important;
+}
+
+.tom-loc-color-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tom-loc-color-pick input[type="color"] {
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid rgba(128, 128, 128, 0.45);
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.tom-loc-light-hint {
+  font-size: 11px;
+  opacity: 0.8;
+  margin-left: auto;
+}
+
+.tom-loc-range {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+}
+
+.tom-loc-range input[type="range"] {
+  flex: 1 1 auto;
+}
+
+.tom-loc-range span {
+  min-width: 36px;
+  text-align: right;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
 .tom-loc-editor select {
   width: 100%;
 }

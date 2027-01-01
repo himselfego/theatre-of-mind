@@ -45,6 +45,8 @@ const SETTINGS_GROUPS = [
       "cameraFocusZoom",
       "portraitFocusBlur",
       "portraitBreathingEnabled",
+      "portraitDepthMode",
+      "locationLightingEnabled",
       "portraitGrounding",
       "playerDimButton",
       "lockPlayerTheatreUi",
@@ -250,6 +252,31 @@ Hooks.once("init", () => {
     type: Boolean,
     default: true,
     onChange: () => emitSettingChange("portraitBreathingEnabled")
+  });
+
+  reg("portraitDepthMode", {
+    name: game.i18n.localize("TOM.Settings.portraitDepthMode.name"),
+    hint: game.i18n.localize("TOM.Settings.portraitDepthMode.hint"),
+    scope: "world",
+    config: true,
+    type: String,
+    choices: {
+      auto: game.i18n.localize("TOM.Settings.portraitDepthMode.auto"),
+      mouse: game.i18n.localize("TOM.Settings.portraitDepthMode.mouse"),
+      off: game.i18n.localize("TOM.Settings.portraitDepthMode.off")
+    },
+    default: "auto",
+    onChange: () => emitSettingChange("portraitDepthMode")
+  });
+
+  reg("locationLightingEnabled", {
+    name: game.i18n.localize("TOM.Settings.locationLightingEnabled.name"),
+    hint: game.i18n.localize("TOM.Settings.locationLightingEnabled.hint"),
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true,
+    onChange: () => emitSettingChange("locationLightingEnabled")
   });
 
   reg("portraitGrounding", {

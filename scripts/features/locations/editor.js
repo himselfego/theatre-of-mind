@@ -15,6 +15,13 @@ import {
   getLocation,
   updateLocation
 } from "./store.js";
+import {
+  LIGHTING_PRESETS,
+  LIGHTING_PRESET_IDS,
+  extractLightingFromMedia,
+  hexToRgba,
+  normalizeLocationLighting
+} from "./lighting.js";
 import { refreshActiveLocationMedia } from "./stage.js";
 import { disposeVideo } from "../../lib/media.js";
 
@@ -47,6 +54,9 @@ export class LocationEditorApp extends HandlebarsApplicationMixin(ApplicationV2)
     const location = this.locationId ? getLocation(this.locationId) : null;
     const folderId = location ? (location.folder || "") : this.folderId;
     const transition = location?.transition || "";
+    const lighting = normalizeLocationLighting(location?.lighting);
+    const lightingLeft = lighting.leftColor || LIGHTING_PRESETS.neon.leftColor;
+    const lightingRight = lighting.rightColor || LIGHTING_PRESETS.neon.rightColor;
     return {
       ...context,
       name: location?.name ?? "",
@@ -61,7 +71,19 @@ export class LocationEditorApp extends HandlebarsApplicationMixin(ApplicationV2)
         { id: "wind", label: game.i18n.localize("TOM.Settings.locationTransition.wind"), selected: transition === "wind" },
         { id: "fade", label: game.i18n.localize("TOM.Settings.locationTransition.fade"), selected: transition === "fade" },
         { id: "cut", label: game.i18n.localize("TOM.Settings.locationTransition.cut"), selected: transition === "cut" }
-      ]
+      ],
+      lightingPresets: LIGHTING_PRESET_IDS.map(id => ({
+        id,
+        label: t(`lightingPreset_${id}`),
+        selected: lighting.preset === id
+      })),
+      lightingLeft,
+      lightingRight,
+      lightingIntensity: lighting.intensity,
+      lightingIntensityPct: Math.round(lighting.intensity * 100),
+      showCustomColors: lighting.preset === "auto" || lighting.preset === "custom",
+      lightingDisabled: lighting.preset === "none",
+      lightingSuggestion: ""
     };
   }
 
@@ -85,12 +107,125 @@ export class LocationEditorApp extends HandlebarsApplicationMixin(ApplicationV2)
           this._syncPreview(root);
           const nameInput = root.querySelector("[data-field='name']");
           if (path && !nameInput.value.trim()) nameInput.value = nameFromPath(path);
+          if (path) this._autoSuggestLighting(root, { silent: true });
         }
       });
     });
 
-    root.querySelector("[data-field='image']")?.addEventListener("change", () => this._syncPreview(root));
+    root.querySelector("[data-field='image']")?.addEventListener("change", () => {
+      this._syncPreview(root);
+      this._autoSuggestLighting(root, { silent: true });
+    });
+
+    root.querySelector("[data-field='lightingPreset']")?.addEventListener("change", () => {
+      const preset = root.querySelector("[data-field='lightingPreset']")?.value || "auto";
+      this._syncLightingControls(root);
+      if (preset === "auto") this._autoSuggestLighting(root, { silent: true, force: true });
+    });
+
+    root.querySelector("[data-field='lightingLeft']")?.addEventListener("input", () => {
+      const sel = root.querySelector("[data-field='lightingPreset']");
+      if (sel && sel.value === "auto") sel.value = "custom";
+      this._syncLightingControls(root);
+    });
+
+    root.querySelector("[data-field='lightingRight']")?.addEventListener("input", () => {
+      const sel = root.querySelector("[data-field='lightingPreset']");
+      if (sel && sel.value === "auto") sel.value = "custom";
+      this._syncLightingControls(root);
+    });
+
+    root.querySelector("[data-field='lightingIntensity']")?.addEventListener("input", () => {
+      this._syncLightingControls(root);
+    });
+
+    root.querySelector("[data-tom='detect-lighting']")?.addEventListener("click", event => {
+      event.preventDefault();
+      this._autoSuggestLighting(root, { silent: false, force: true });
+    });
+
     this._syncPreview(root);
+    this._syncLightingControls(root);
+    // Auto-fill suggested palette once when opening an "auto" location with an image and no cached colors.
+    const curPreset = root.querySelector("[data-field='lightingPreset']")?.value;
+    const curImg = root.querySelector("[data-field='image']")?.value.trim();
+    if (curPreset === "auto" && curImg && !getLocation(this.locationId)?.lighting?.leftColor) {
+      this._autoSuggestLighting(root, { silent: true });
+    }
+  }
+
+  _syncLightingControls(root) {
+    const preset = root.querySelector("[data-field='lightingPreset']")?.value || "auto";
+    const leftInput = root.querySelector("[data-field='lightingLeft']");
+    const rightInput = root.querySelector("[data-field='lightingRight']");
+    const intensityInput = root.querySelector("[data-field='lightingIntensity']");
+    const intensityLabel = root.querySelector("[data-light-intensity-label]");
+    const colorsRow = root.querySelector("[data-light-colors]");
+    const intensityRow = root.querySelector("[data-light-intensity]");
+    const intensity = Math.max(0, Math.min(1, Number(intensityInput?.value) || 0));
+
+    if (colorsRow) colorsRow.hidden = !(preset === "auto" || preset === "custom");
+    if (intensityRow) intensityRow.hidden = preset === "none";
+    if (intensityLabel) intensityLabel.textContent = `${Math.round(intensity * 100)}%`;
+
+    // Live edge glow preview right on top of the location thumbnail!
+    const preview = root.querySelector("[data-preview]");
+    if (!preview) return;
+    let glow = preview.querySelector(".tom-loc-preview-glow");
+    if (!glow) {
+      glow = document.createElement("div");
+      glow.className = "tom-loc-preview-glow";
+      preview.appendChild(glow);
+    }
+
+    if (preset === "none" || intensity <= 0.01) {
+      glow.style.opacity = "0";
+      return;
+    }
+
+    const def = LIGHTING_PRESETS[preset];
+    const leftCol = (preset === "auto" || preset === "custom") ? (leftInput?.value || "#ff248c") : (def?.leftColor || "#ff248c");
+    const rightCol = (preset === "auto" || preset === "custom") ? (rightInput?.value || "#2ae8e0") : (def?.rightColor || "#2ae8e0");
+    glow.style.opacity = String(Math.min(1, intensity * 0.95));
+    glow.style.background =
+      `radial-gradient(ellipse at 0% 50%, ${hexToRgba(leftCol, 0.55)}, transparent 52%), ` +
+      `radial-gradient(ellipse at 100% 50%, ${hexToRgba(rightCol, 0.55)}, transparent 52%)`;
+  }
+
+  async _autoSuggestLighting(root, { silent = false, force = false } = {}) {
+    const path = root.querySelector("[data-field='image']")?.value.trim() || "";
+    if (!path) {
+      if (!silent) ui.notifications.warn(t("needImage"));
+      return;
+    }
+    const sel = root.querySelector("[data-field='lightingPreset']");
+    if (!force && sel && sel.value !== "auto") return;
+
+    const btn = root.querySelector("[data-tom='detect-lighting']");
+    if (btn) btn.disabled = true;
+    try {
+      const extracted = await extractLightingFromMedia(path);
+      if (!root.isConnected) return;
+      const leftInput = root.querySelector("[data-field='lightingLeft']");
+      const rightInput = root.querySelector("[data-field='lightingRight']");
+      const hintEl = root.querySelector("[data-light-suggestion]");
+      if (leftInput) leftInput.value = extracted.leftColor;
+      if (rightInput) rightInput.value = extracted.rightColor;
+      if (sel && force && sel.value !== "auto" && sel.value !== "custom") {
+        sel.value = "auto";
+      }
+      if (hintEl) {
+        const moodLabel = extracted.suggestedPreset && extracted.suggestedPreset !== "custom"
+          ? t(`lightingPreset_${extracted.suggestedPreset}`)
+          : "";
+        hintEl.textContent = moodLabel
+          ? t("lightingSuggestedMood", { mood: moodLabel })
+          : t("lightingSuggestedAuto");
+      }
+      this._syncLightingControls(root);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
   }
 
   async close(options) {
@@ -137,6 +272,7 @@ export class LocationEditorApp extends HandlebarsApplicationMixin(ApplicationV2)
     if (!name) return ui.notifications.warn(t("needName"));
     if (!image) return ui.notifications.warn(t("needImage"));
 
+    const lightingPreset = root.querySelector("[data-field='lightingPreset']")?.value || "auto";
     const payload = {
       name,
       subtitle: root.querySelector("[data-field='subtitle']")?.value.trim() || "",
@@ -145,6 +281,16 @@ export class LocationEditorApp extends HandlebarsApplicationMixin(ApplicationV2)
       outdoors: !!root.querySelector("[data-field='outdoors']")?.checked,
       showTitle: !!root.querySelector("[data-field='showTitle']")?.checked,
       transition: root.querySelector("[data-field='transition']")?.value || "",
+      lighting: {
+        preset: lightingPreset,
+        leftColor: (lightingPreset === "auto" || lightingPreset === "custom")
+          ? (root.querySelector("[data-field='lightingLeft']")?.value || "")
+          : "",
+        rightColor: (lightingPreset === "auto" || lightingPreset === "custom")
+          ? (root.querySelector("[data-field='lightingRight']")?.value || "")
+          : "",
+        intensity: Number(root.querySelector("[data-field='lightingIntensity']")?.value ?? 0.72)
+      },
       tags: parseTags(root.querySelector("[data-field='tags']")?.value || "")
     };
 

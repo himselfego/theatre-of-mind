@@ -1,5 +1,10 @@
 /* Theatre of Mind v2 — Stage, Portraits, Camera Focus & Curtain */
 
+/* Keep theatre viewport pure black (never Foundry's gray #999999) during scene transitions */
+body.tom-on-theatre-stage #board {
+  background-color: #000 !important;
+}
+
 /* Hide Foundry left Scene Controls and lock canvas clicks for players while on the Theatre stage */
 body.tom-player-stage-lock #controls,
 body.tom-player-stage-lock #scene-controls {
@@ -48,6 +53,42 @@ body.tom-camera-zoom #board {
 
 body.tom-performance-mode #tom-stage-layer .tom-stage-backdrop {
   backdrop-filter: none !important;
+}
+
+/* Subtle atmospheric edge bounce matching active Location Lighting */
+.tom-stage-ambient-light {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  opacity: 0;
+  transition: opacity 420ms ease;
+}
+
+#tom-stage-layer.has-location-light:not(.is-player-dimmed) .tom-stage-ambient-light {
+  opacity: 1;
+}
+
+.tom-stage-ambient-light .tom-siren-left,
+.tom-stage-ambient-light .tom-siren-right {
+  position: absolute;
+  inset: 0;
+}
+
+.tom-stage-ambient-light .tom-siren-left {
+  background: radial-gradient(ellipse at 3% 44%, rgba(255, 28, 56, 0.34), transparent 50%);
+  animation: tom-siren-pulse 1.2s ease-in-out infinite;
+}
+
+.tom-stage-ambient-light .tom-siren-right {
+  background: radial-gradient(ellipse at 97% 44%, rgba(36, 132, 255, 0.36), transparent 50%);
+  animation: tom-siren-pulse 1.2s ease-in-out infinite 0.6s;
+}
+
+@keyframes tom-siren-pulse {
+  0%, 100% { opacity: 0.05; }
+  45% { opacity: 1; }
 }
 
 /* Portraits horizontal rail — centered inside visible canvas area left of Foundry sidebar */
@@ -251,8 +292,51 @@ body.tom-performance-mode .tom-portrait-slot.is-backstage .tom-portrait-figure {
   opacity: 0;
 }
 
-/* Subtle idle breathing ("Едва заметное") */
-#tom-stage-layer.is-breathing .tom-portrait-slot:not(.no-breath):not(.is-video) .tom-portrait-figure {
+/* Location Lighting outer rim contour (works on <img>, <video>, and WebGL <canvas>) */
+#tom-stage-layer.has-location-light .tom-portrait-slot:not(.is-dimmed):not(.is-backstage):not(.is-silhouette) .tom-portrait-figure {
+  filter:
+    drop-shadow(-4px 0 11px var(--tom-light-left-rim, transparent))
+    drop-shadow(4px 0 11px var(--tom-light-right-rim, transparent))
+    drop-shadow(0 16px 28px rgba(0, 0, 0, 0.78));
+}
+
+#tom-stage-layer.has-location-light .tom-portrait-slot.is-focused:not(.is-silhouette) .tom-portrait-figure {
+  filter:
+    brightness(1.08)
+    contrast(1.05)
+    drop-shadow(-5px 0 13px var(--tom-light-left-rim, transparent))
+    drop-shadow(5px 0 13px var(--tom-light-right-rim, transparent))
+    drop-shadow(0 20px 36px rgba(0, 0, 0, 0.88));
+}
+
+.tom-portrait-light-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  mask-size: contain;
+  -webkit-mask-size: contain;
+  mask-position: center bottom;
+  -webkit-mask-position: center bottom;
+  mask-repeat: no-repeat;
+  -webkit-mask-repeat: no-repeat;
+  background: var(--tom-light-tint, none);
+  mix-blend-mode: soft-light;
+  opacity: 0;
+  transition: opacity 320ms ease;
+}
+
+#tom-stage-layer.has-location-light .tom-portrait-slot:not(.is-silhouette) .tom-portrait-light-mask {
+  opacity: calc(var(--tom-light-amt, 0.72) * 0.88);
+}
+
+#tom-stage-layer.has-location-light .tom-portrait-slot.is-dimmed .tom-portrait-light-mask,
+#tom-stage-layer.has-location-light .tom-portrait-slot.is-backstage .tom-portrait-light-mask {
+  opacity: calc(var(--tom-light-amt, 0.72) * 0.28);
+}
+
+/* Subtle idle breathing fallback (when WebGL living mesh is inactive) */
+#tom-stage-layer.is-breathing .tom-portrait-slot:not(.no-breath):not(.is-video):not(.is-living-gl) .tom-portrait-figure {
   animation: tom-subtle-breath 6.6s ease-in-out infinite;
   animation-delay: var(--tom-breath-delay, 0s);
 }

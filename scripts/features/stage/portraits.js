@@ -28,9 +28,23 @@ import {
   toggleFocusedPersona
 } from "../personas/stage.js";
 import { PersonaEditorApp } from "../personas/editor.js";
+import { getLocation } from "../locations/store.js";
+import {
+  extractLightingFromMedia,
+  hexToRgba,
+  resolveLocationLighting
+} from "../locations/lighting.js";
+import {
+  createLivingPortraitElement,
+  disposeLivingPortrait,
+  resizeAllLivingPortraits,
+  setLivingPortraitConfig,
+  setLivingPortraitLighting
+} from "./livingPortrait.js";
 import {
   createStageMediaElement,
   disposeVideo,
+  fileToSrc,
   isVideoPath,
   preloadMedia
 } from "../../lib/media.js";
@@ -51,6 +65,7 @@ const ICONS = {
 
 const slotsById = new Map();
 const mediaTokens = new Map();
+const lightingPendingPaths = new Set();
 let playerDimmed = false;
 let dragSourceId = null;
 let dragJustFinished = false;
@@ -89,6 +104,7 @@ function ensureStageLayer() {
   layer.innerHTML = `
     <div class="tom-stage-backdrop"></div>
     <div class="tom-stage-rail" id="tom-stage-rail"></div>
+    <div class="tom-stage-ambient-light"></div>
   `;
   host.appendChild(layer);
   return layer;
@@ -159,6 +175,74 @@ function applyCameraFocus(focusedId = "") {
   if (rail) rail.style.transform = `scale(${scale}) translate3d(${tx}px, 0px, 0)`;
 }
 
+function shouldUseLivingGl() {
+  if (getSetting("performanceMode", false)) return false;
+  if (prefersReducedMotion()) return false;
+  const breathingOn = !!getSetting("portraitBreathingEnabled", true);
+  const depthMode = String(getSetting("portraitDepthMode", "auto") || "auto");
+  return breathingOn || depthMode !== "off";
+}
+
+function applyLocationLighting(layer, state) {
+  const lightingEnabled = !!getSetting("locationLightingEnabled", true);
+  const activeLocation = state?.locationId ? getLocation(state.locationId) : null;
+  const resolved = resolveLocationLighting(activeLocation, { enabled: lightingEnabled });
+
+  if (resolved.needsExtract && activeLocation?.image && !lightingPendingPaths.has(activeLocation.image)) {
+    const imgPath = activeLocation.image;
+    lightingPendingPaths.add(imgPath);
+    extractLightingFromMedia(imgPath)
+      .catch(() => {})
+      .finally(() => {
+        lightingPendingPaths.delete(imgPath);
+        scheduleStageSync();
+      });
+  }
+
+  setLivingPortraitLighting(resolved);
+
+  if (!layer) return;
+  const active = !!resolved.active;
+  layer.classList.toggle("has-location-light", active);
+  layer.classList.toggle("is-siren-light", active && !!resolved.siren);
+
+  const ambientEl = layer.querySelector(".tom-stage-ambient-light");
+  if (!active) {
+    layer.style.removeProperty("--tom-light-left-rim");
+    layer.style.removeProperty("--tom-light-right-rim");
+    layer.style.removeProperty("--tom-light-tint");
+    layer.style.removeProperty("--tom-light-amt");
+    if (ambientEl) {
+      ambientEl.innerHTML = "";
+      ambientEl.style.background = "";
+    }
+    return;
+  }
+
+  const amt = resolved.intensity;
+  layer.style.setProperty("--tom-light-amt", String(amt));
+  layer.style.setProperty("--tom-light-left-rim", hexToRgba(resolved.leftColor, Math.min(0.85, 0.72 * amt)));
+  layer.style.setProperty("--tom-light-right-rim", hexToRgba(resolved.rightColor, Math.min(0.85, 0.68 * amt)));
+  layer.style.setProperty(
+    "--tom-light-tint",
+    `linear-gradient(96deg, ${hexToRgba(resolved.leftColor, 0.50)} 0%, ${hexToRgba(resolved.leftColor, 0.12)} 28%, transparent 50%, ${hexToRgba(resolved.rightColor, 0.12)} 72%, ${hexToRgba(resolved.rightColor, 0.48)} 100%)`
+  );
+
+  if (ambientEl) {
+    if (resolved.siren) {
+      ambientEl.style.background = "";
+      if (!ambientEl.querySelector(".tom-siren-left")) {
+        ambientEl.innerHTML = `<div class="tom-siren-left"></div><div class="tom-siren-right"></div>`;
+      }
+    } else {
+      ambientEl.innerHTML = "";
+      ambientEl.style.background =
+        `radial-gradient(ellipse at 2% 44%, ${hexToRgba(resolved.leftColor, 0.24 * amt)}, transparent 46%), ` +
+        `radial-gradient(ellipse at 98% 44%, ${hexToRgba(resolved.rightColor, 0.22 * amt)}, transparent 46%)`;
+    }
+  }
+}
+
 function applyStageClasses() {
   const layer = document.getElementById(STAGE_LAYER_ID);
   const onStage = isTheatreStage();
@@ -169,9 +253,12 @@ function applyStageClasses() {
   const namesMode = String(getSetting("portraitNamesMode", "hover") || "hover");
   const nameSize = Math.max(12, Math.min(44, Number(getSetting("portraitNameFontSize", 22)) || 22));
   const breathingOn = !!getSetting("portraitBreathingEnabled", true);
+  const depthMode = String(getSetting("portraitDepthMode", "auto") || "auto");
   const focusBlurOn = !!getSetting("portraitFocusBlur", true);
   const groundingOn = !!getSetting("portraitGrounding", true);
   const showDimBtn = onStage && !hideAll && hasPortraits && !game.user?.isGM && !!getSetting("playerDimButton", true);
+
+  setLivingPortraitConfig({ breathingEnabled: breathingOn, depthMode });
 
   if (layer) {
     layer.hidden = !onStage || hideAll;
@@ -185,6 +272,7 @@ function applyStageClasses() {
     layer.classList.toggle("names-always", namesMode === "always");
     layer.classList.toggle("names-none", namesMode === "none");
     layer.style.setProperty("--tom-name-size", `${nameSize}px`);
+    applyLocationLighting(layer, state);
   }
 
   applyCameraFocus(hasFocus ? state.focusedId : "");
@@ -235,6 +323,7 @@ function applyLayout() {
 
   const state = getStageState();
   applyCameraFocus(state.focusedId && slotsById.has(state.focusedId) ? state.focusedId : "");
+  resizeAllLivingPortraits();
 }
 
 function captureRects(rail) {
@@ -270,13 +359,15 @@ function animateFlip(rail, firstRects) {
   }
 }
 
-async function mountOrCrossfadeMedia(slot, persona, lookId) {
+async function mountOrCrossfadeMedia(slot, persona, lookId, slotIndex = 0) {
   const figure = slot.querySelector(".tom-portrait-figure");
   if (!figure) return;
 
   const nextMedia = getPersonaMedia(persona, lookId);
   if (!nextMedia) return;
-  if (slot.dataset.media === nextMedia) return;
+  const wantGl = !isVideoPath(nextMedia) && shouldUseLivingGl();
+  const desiredMode = wantGl ? "gl" : "std";
+  if (slot.dataset.media === nextMedia && slot.dataset.renderMode === desiredMode) return;
 
   const personaId = persona.id;
   const token = (mediaTokens.get(personaId) || 0) + 1;
@@ -291,22 +382,59 @@ async function mountOrCrossfadeMedia(slot, persona, lookId) {
   if (mediaTokens.get(personaId) !== token || !slot.isConnected) return;
 
   const isVideo = ok && isVideoPath(nextMedia);
-  const el = createStageMediaElement(ok ? nextMedia : "icons/svg/mystery-man.svg", {
-    alt: persona.name,
-    paused: false
-  });
+  const actualMedia = ok ? nextMedia : "icons/svg/mystery-man.svg";
+
+  let el = null;
+  let usingGl = false;
+  if (ok && !isVideo && wantGl) {
+    el = await createLivingPortraitElement(actualMedia, {
+      slot,
+      alt: persona.name,
+      phaseOffset: slotIndex * 1.45
+    });
+    if (mediaTokens.get(personaId) !== token || !slot.isConnected) {
+      if (el) disposeLivingPortrait(el);
+      return;
+    }
+    usingGl = !!el;
+  }
+
+  if (!el) {
+    el = createStageMediaElement(actualMedia, {
+      alt: persona.name,
+      paused: false
+    });
+  }
+
   slot.dataset.media = nextMedia;
+  slot.dataset.renderMode = desiredMode;
   slot.classList.toggle("is-video", isVideo);
+  slot.classList.toggle("is-living-gl", usingGl);
+
+  // For fallback static <img> (non-GL, non-video), keep a lightweight CSS silhouette-masked tint overlay.
+  let maskEl = figure.querySelector(".tom-portrait-light-mask");
+  if (!usingGl && !isVideo) {
+    if (!maskEl) {
+      maskEl = document.createElement("div");
+      maskEl.className = "tom-portrait-light-mask";
+      figure.appendChild(maskEl);
+    }
+    const maskUrl = `url("${fileToSrc(actualMedia).replace(/"/g, '\\"')}")`;
+    maskEl.style.maskImage = maskUrl;
+    maskEl.style.webkitMaskImage = maskUrl;
+  } else if (maskEl) {
+    maskEl.remove();
+  }
 
   const previous = Array.from(figure.querySelectorAll(".tom-portrait-media"));
   if (!previous.length) {
-    figure.appendChild(el);
+    figure.prepend(el);
     return;
   }
 
   // Smooth crossfade on look / image change without layout jump.
   el.classList.add("is-fading-in");
-  figure.appendChild(el);
+  figure.prepend(el);
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
       el.classList.remove("is-fading-in");
@@ -316,11 +444,13 @@ async function mountOrCrossfadeMedia(slot, persona, lookId) {
   setTimeout(() => {
     if (mediaTokens.get(personaId) !== token) {
       disposeVideo(el);
+      disposeLivingPortrait(el);
       el.remove();
       return;
     }
     for (const old of previous) {
       disposeVideo(old);
+      disposeLivingPortrait(old);
       old.remove();
     }
   }, 280);
@@ -559,6 +689,7 @@ function fadeOutAndRemoveSlot(slot, layer) {
 
   setTimeout(() => {
     disposeVideo(slot);
+    disposeLivingPortrait(slot);
     slot.remove();
   }, 280);
 }
@@ -567,6 +698,7 @@ function clearStageDOM() {
   const layer = document.getElementById(STAGE_LAYER_ID);
   for (const slot of slotsById.values()) {
     disposeVideo(slot);
+    disposeLivingPortrait(slot);
     slot.remove();
   }
   slotsById.clear();
@@ -575,6 +707,7 @@ function clearStageDOM() {
   if (layer) {
     layer.querySelectorAll(".tom-portrait-slot.is-closing").forEach(el => {
       disposeVideo(el);
+      disposeLivingPortrait(el);
       el.remove();
     });
   }
@@ -611,7 +744,7 @@ export function syncPortraitStage() {
   }
 
   // Create or update active portraits in exact cast order.
-  for (const { entry, persona } of desiredEntries) {
+  desiredEntries.forEach(({ entry, persona }, slotIndex) => {
     let slot = slotsById.get(persona.id);
     if (!slot) {
       slot = createSlotElement(persona);
@@ -619,8 +752,8 @@ export function syncPortraitStage() {
     }
     rail.appendChild(slot);
     updateSlotVisuals(slot, persona, entry, state.focusedId);
-    mountOrCrossfadeMedia(slot, persona, entry.lookId);
-  }
+    mountOrCrossfadeMedia(slot, persona, entry.lookId, slotIndex);
+  });
 
   applyStageClasses();
   applyLayout();
@@ -651,6 +784,7 @@ export function bindPortraitStageHooks() {
 
   Hooks.on(EVENTS.STAGE_CHANGED, scheduleStageSync);
   Hooks.on(PERSONAS_CHANGED, scheduleStageSync);
+  Hooks.on(EVENTS.LOCATIONS_CHANGED, scheduleStageSync);
   Hooks.on(EVENTS.SETTINGS_CHANGED, scheduleStageSync);
   Hooks.on("theatre-of-mind.layoutChanged", applyLayout);
   Hooks.on("canvasReady", scheduleStageSync);

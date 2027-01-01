@@ -277,6 +277,202 @@
   padding: 0;
 }
 
+.tom-look-blink.is-active {
+  border-color: rgba(235, 198, 118, 0.85) !important;
+  color: #f3d284 !important;
+  background: rgba(235, 198, 118, 0.16) !important;
+}
+
+/* Interactive Eye Oval Editor Modal */
+.tom-blink-dialog .window-content {
+  padding: 10px;
+}
+
+.tom-blink-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tom-blink-stage {
+  position: relative;
+  width: 100%;
+  height: 410px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 35%, #231630 0%, #0d0914 72%, #07050b 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  user-select: none;
+}
+
+.tom-blink-wrap {
+  position: relative;
+  height: 92%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  transform-origin: 50% 24%;
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tom-blink-stage.is-zoomed .tom-blink-wrap {
+  transform: scale(2.35) translateY(6%);
+}
+
+.tom-blink-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: drop-shadow(0 16px 28px rgba(0, 0, 0, 0.8));
+}
+
+.tom-blink-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 4;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.tom-blink-overlay.is-editable {
+  pointer-events: auto;
+}
+
+.tom-eye-oval {
+  fill: rgba(70, 232, 224, 0.10);
+  stroke: rgba(70, 232, 224, 0.92);
+  stroke-width: 1.1;
+  cursor: move;
+}
+
+.tom-eye-oval:hover {
+  fill: rgba(70, 232, 224, 0.22);
+}
+
+.tom-eye-axis {
+  stroke: rgba(245, 206, 118, 0.55);
+  stroke-width: 0.7;
+  stroke-dasharray: 2 2;
+  pointer-events: none;
+}
+
+.tom-eye-handle {
+  fill: #f5ce76;
+  stroke: #0e0b16;
+  stroke-width: 0.9;
+}
+
+.tom-eye-handle.is-rot {
+  fill: #46e8e0;
+  cursor: grab;
+}
+
+.tom-eye-handle.is-ry {
+  cursor: ns-resize;
+}
+
+.tom-blink-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8, 6, 14, 0.75);
+  color: #f3ead9;
+  font-size: 13px;
+  z-index: 8;
+}
+
+.tom-blink-loading[hidden],
+.tom-blink-tip[hidden] {
+  display: none;
+}
+
+.tom-blink-tip {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  z-index: 6;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(8, 6, 15, 0.84);
+  border: 1px solid rgba(245, 206, 118, 0.35);
+  color: #f6e6be;
+  font-size: 11px;
+  pointer-events: none;
+}
+
+.tom-blink-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tom-blink-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tom-blink-btn-row button {
+  width: auto;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  height: var(--control-height, 2rem);
+}
+
+.tom-blink-btn-row button.is-active {
+  border-color: rgba(235, 198, 118, 0.85);
+  color: #f6dfa2;
+  background: rgba(235, 198, 118, 0.16);
+}
+
+.tom-blink-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.tom-blink-slider-row input[type="range"] {
+  flex: 1 1 auto;
+}
+
+.tom-blink-slider-row span {
+  min-width: 34px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.tom-blink-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(128, 128, 128, 0.22);
+}
+
+.tom-blink-footer button {
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+}
+
+.tom-blink-save {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
 .tom-add-look-btn {
   align-self: flex-start;
   margin-top: 2px;

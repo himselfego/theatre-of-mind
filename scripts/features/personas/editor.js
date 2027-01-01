@@ -17,6 +17,8 @@ import {
   getPersona,
   updatePersona
 } from "./store.js";
+import { normalizeLookEyes } from "./blink.js";
+import { PortraitBlinkApp } from "./blinkEditor.js";
 import { disposeVideo } from "../../lib/media.js";
 
 const ApplicationV2 = foundry.applications.api.ApplicationV2;
@@ -41,6 +43,7 @@ export class PersonaEditorApp extends HandlebarsApplicationMixin(ApplicationV2) 
     this.personaId = personaId;
     this.folderId = folderId || "";
     this.previewMedia = "";
+    this.lookEyesById = new Map();
   }
 
   async _prepareContext(options) {
@@ -56,19 +59,28 @@ export class PersonaEditorApp extends HandlebarsApplicationMixin(ApplicationV2) 
     })).sort((a, b) => a.name.localeCompare(b.name, game.i18n.lang || undefined, { sensitivity: "base" }));
     const boundFound = actors.some(actor => actor.uuid === actorUuid);
 
+    const blinkSettingEnabled = !!getSetting("portraitBlinkEnabled", true);
+    this.lookEyesById.clear();
+
     const looks = persona?.looks?.length
-      ? persona.looks.map(look => ({
-        id: look.id,
-        label: look.label || "",
-        media: look.media || "",
-        scale: look.scale ?? "",
-        isDefault: look.id === persona.defaultLookId
-      }))
+      ? persona.looks.map(look => {
+        const eyes = normalizeLookEyes(look.eyes);
+        if (eyes) this.lookEyesById.set(look.id, foundry.utils.duplicate(eyes));
+        return {
+          id: look.id,
+          label: look.label || "",
+          media: look.media || "",
+          scale: look.scale ?? "",
+          hasEyes: !!eyes,
+          isDefault: look.id === persona.defaultLookId
+        };
+      })
       : [{
         id: foundry.utils.randomID(),
         label: "",
         media: "",
         scale: "",
+        hasEyes: false,
         isDefault: true
       }];
 
@@ -92,6 +104,7 @@ export class PersonaEditorApp extends HandlebarsApplicationMixin(ApplicationV2) 
       scale: persona?.scale ?? 1,
       breathing: persona ? persona.breathing !== false : true,
       tags: formatTags(persona?.tags),
+      blinkSettingEnabled,
       looks
     };
   }
@@ -187,12 +200,33 @@ export class PersonaEditorApp extends HandlebarsApplicationMixin(ApplicationV2) 
           type: "imagevideo",
           current: input.value,
           callback: path => {
+            const prev = input.value.trim();
             input.value = path;
+            if (prev && prev !== path) this.lookEyesById.delete(row.dataset.lookRow);
             this._syncPreview(root, path);
+            this._syncLookButtons(looksList);
             const nameInput = root.querySelector("[data-field='name']");
             if (path && !nameInput.value.trim()) nameInput.value = nameFromPath(path);
           }
         });
+        return;
+      }
+
+      if (event.target.closest("[data-tom='blink-look']")) {
+        event.preventDefault();
+        const media = row.querySelector("[data-look-field='media']")?.value.trim() || "";
+        if (!media) return ui.notifications.warn(t("needImage"));
+        if (isVideoPath(media)) return ui.notifications.warn(t("blinkImagesOnly"));
+        const lookId = row.dataset.lookRow;
+        new PortraitBlinkApp({
+          media,
+          eyes: this.lookEyesById.get(lookId) || null,
+          onApply: nextEyes => {
+            if (nextEyes) this.lookEyesById.set(lookId, nextEyes);
+            else this.lookEyesById.delete(lookId);
+            this._syncLookButtons(looksList);
+          }
+        }).render({ force: true });
         return;
       }
 
@@ -201,6 +235,7 @@ export class PersonaEditorApp extends HandlebarsApplicationMixin(ApplicationV2) 
         const rows = looksList.querySelectorAll("[data-look-row]");
         if (rows.length <= 1) return;
         const wasDefault = row.querySelector("[data-look-default]")?.checked;
+        this.lookEyesById.delete(row.dataset.lookRow);
         row.remove();
         if (wasDefault) {
           const firstRadio = looksList.querySelector("[data-look-default]");
@@ -222,7 +257,10 @@ export class PersonaEditorApp extends HandlebarsApplicationMixin(ApplicationV2) 
 
     looksList?.addEventListener("change", event => {
       const input = event.target.closest("[data-look-field='media']");
-      if (input) this._syncPreview(root, input.value.trim());
+      if (input) {
+        this._syncPreview(root, input.value.trim());
+        this._syncLookButtons(looksList);
+      }
     });
 
     root.querySelector("[data-tom='add-look']")?.addEventListener("click", event => {
@@ -248,6 +286,9 @@ export class PersonaEditorApp extends HandlebarsApplicationMixin(ApplicationV2) 
   }
 
   _lookRowHTML(id) {
+    const blinkBtn = getSetting("portraitBlinkEnabled", true)
+      ? `<button type="button" class="tom-look-blink" data-tom="blink-look" title="${escapeHTML(t("blinkConfigure"))}"><i class="fas fa-eye"></i></button>`
+      : "";
     return `
       <label class="tom-look-default" title="${escapeHTML(t("lookDefault"))}">
         <input type="radio" name="defaultLook" value="${escapeHTML(id)}" data-look-default>
@@ -258,6 +299,7 @@ export class PersonaEditorApp extends HandlebarsApplicationMixin(ApplicationV2) 
         <button type="button" data-tom="pick-look-media" title="${escapeHTML(t("image"))}">
           <i class="fas fa-file-image"></i>
         </button>
+        ${blinkBtn}
       </div>
       <input type="number" class="tom-look-scale" data-look-field="scale" min="0.4" max="1.6" step="0.05" placeholder="1.0" title="${escapeHTML(t("lookScaleHint"))}" value="">
       <button type="button" class="tom-look-remove" data-tom="remove-look" title="${escapeHTML(t("delete"))}">
@@ -273,6 +315,14 @@ export class PersonaEditorApp extends HandlebarsApplicationMixin(ApplicationV2) 
     rows.forEach(row => {
       const btn = row.querySelector("[data-tom='remove-look']");
       if (btn) btn.disabled = single;
+      const blinkBtn = row.querySelector("[data-tom='blink-look']");
+      if (blinkBtn) {
+        const media = row.querySelector("[data-look-field='media']")?.value.trim() || "";
+        const disabled = !media || isVideoPath(media);
+        const hasEyes = !disabled && this.lookEyesById.has(row.dataset.lookRow);
+        blinkBtn.disabled = disabled;
+        blinkBtn.classList.toggle("is-active", hasEyes);
+      }
     });
   }
 
@@ -329,7 +379,8 @@ export class PersonaEditorApp extends HandlebarsApplicationMixin(ApplicationV2) 
         id,
         label,
         media,
-        scale: Number.isFinite(scaleNum) && scaleNum > 0 ? scaleNum : null
+        scale: Number.isFinite(scaleNum) && scaleNum > 0 ? scaleNum : null,
+        eyes: isVideoPath(media) ? null : normalizeLookEyes(this.lookEyesById.get(id))
       });
     }
 

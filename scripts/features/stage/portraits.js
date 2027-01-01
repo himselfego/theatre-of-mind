@@ -28,6 +28,7 @@ import {
   toggleFocusedPersona
 } from "../personas/stage.js";
 import { PersonaEditorApp } from "../personas/editor.js";
+import { eyesSignature } from "../personas/blink.js";
 import { getLocation } from "../locations/store.js";
 import {
   extractLightingFromMedia,
@@ -176,12 +177,13 @@ function applyCameraFocus(focusedId = "") {
   if (rail) rail.style.transform = `scale(${railScale}) translate3d(${Math.round(tx * 0.65)}px, 0px, 0)`;
 }
 
-function shouldUseLivingGl() {
+function shouldUseLivingGl(hasEyes = false) {
   if (getSetting("performanceMode", false)) return false;
   if (prefersReducedMotion()) return false;
   const breathingOn = !!getSetting("portraitBreathingEnabled", true);
   const depthMode = String(getSetting("portraitDepthMode", "auto") || "auto");
-  return breathingOn || depthMode !== "off";
+  const blinkOn = !!getSetting("portraitBlinkEnabled", true);
+  return breathingOn || depthMode !== "off" || (blinkOn && hasEyes);
 }
 
 function applyLocationLighting(layer, state) {
@@ -255,12 +257,13 @@ function applyStageClasses() {
   const nameSize = Math.max(12, Math.min(44, Number(getSetting("portraitNameFontSize", 22)) || 22));
   const breathingOn = !!getSetting("portraitBreathingEnabled", true);
   const depthMode = String(getSetting("portraitDepthMode", "auto") || "auto");
+  const blinkOn = !!getSetting("portraitBlinkEnabled", true);
   const focusBlurOn = !!getSetting("portraitFocusBlur", true);
   const backdropDim = Math.max(0, Math.min(0.7, Number(getSetting("stageBackdropDim", 0.25)) || 0));
   const groundingOn = !!getSetting("portraitGrounding", true);
   const showDimBtn = onStage && !hideAll && hasPortraits && !game.user?.isGM && !!getSetting("playerDimButton", true);
 
-  setLivingPortraitConfig({ breathingEnabled: breathingOn, depthMode });
+  setLivingPortraitConfig({ breathingEnabled: breathingOn, depthMode, blinkEnabled: blinkOn });
 
   if (layer) {
     layer.hidden = !onStage || hideAll;
@@ -366,11 +369,18 @@ async function mountOrCrossfadeMedia(slot, persona, lookId, slotIndex = 0) {
   const figure = slot.querySelector(".tom-portrait-figure");
   if (!figure) return;
 
-  const nextMedia = getPersonaMedia(persona, lookId);
+  const activeLook = getPersonaLook(persona, lookId);
+  const nextMedia = activeLook?.media || "";
   if (!nextMedia) return;
-  const wantGl = !isVideoPath(nextMedia) && shouldUseLivingGl();
+  const lookEyes = activeLook?.eyes || null;
+  const eyesSig = eyesSignature(lookEyes);
+  const wantGl = !isVideoPath(nextMedia) && shouldUseLivingGl(!!lookEyes);
   const desiredMode = wantGl ? "gl" : "std";
-  if (slot.dataset.media === nextMedia && slot.dataset.renderMode === desiredMode) return;
+  if (
+    slot.dataset.media === nextMedia &&
+    slot.dataset.renderMode === desiredMode &&
+    slot.dataset.eyesSig === eyesSig
+  ) return;
 
   const personaId = persona.id;
   const token = (mediaTokens.get(personaId) || 0) + 1;
@@ -393,7 +403,8 @@ async function mountOrCrossfadeMedia(slot, persona, lookId, slotIndex = 0) {
     el = await createLivingPortraitElement(actualMedia, {
       slot,
       alt: persona.name,
-      phaseOffset: slotIndex * 1.45
+      phaseOffset: slotIndex * 1.45,
+      eyes: lookEyes
     });
     if (mediaTokens.get(personaId) !== token || !slot.isConnected) {
       if (el) disposeLivingPortrait(el);
@@ -411,6 +422,7 @@ async function mountOrCrossfadeMedia(slot, persona, lookId, slotIndex = 0) {
 
   slot.dataset.media = nextMedia;
   slot.dataset.renderMode = desiredMode;
+  slot.dataset.eyesSig = eyesSig;
   slot.classList.toggle("is-video", isVideo);
   slot.classList.toggle("is-living-gl", usingGl);
 

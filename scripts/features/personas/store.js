@@ -1,5 +1,6 @@
 import { EVENTS } from "../../core/constants.js";
 import { SETTING_KEY, parseTags, t } from "./shared.js";
+import { normalizeLookEyes } from "./blink.js";
 import { createLibraryStore } from "../../lib/libraryStore.js";
 import {
   folderSelectOptions as folderSelectOptionsFrom,
@@ -22,7 +23,8 @@ function normalizeLook(raw = {}) {
     id: String(raw?.id || foundry.utils.randomID()),
     label: String(raw?.label || "").trim(),
     media: String(raw?.media || raw?.image || "").trim(),
-    scale: Number.isFinite(scaleNum) && scaleNum > 0 ? clampScale(scaleNum) : null
+    scale: Number.isFinite(scaleNum) && scaleNum > 0 ? clampScale(scaleNum) : null,
+    eyes: normalizeLookEyes(raw?.eyes)
   };
 }
 

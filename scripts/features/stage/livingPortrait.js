@@ -1,5 +1,12 @@
 import { fileToSrc } from "../../lib/media.js";
 import { hexToRgb01 } from "../locations/lighting.js";
+import {
+  buildEyeSkinTextureCanvas,
+  createBlinkState,
+  mapEyesToPaddedUv,
+  normalizeLookEyes,
+  stepBlinkState
+} from "../personas/blink.js";
 
 const ANALYSIS_CACHE = new Map();
 const MAX_CACHE_ENTRIES = 24;
@@ -20,7 +27,8 @@ let lightingState = {
 };
 let stageMotionConfig = {
   breathingEnabled: true,
-  depthMode: "auto" // "auto" | "mouse" | "off"
+  depthMode: "auto", // "auto" | "mouse" | "off"
+  blinkEnabled: true
 };
 
 function cacheAnalysis(key, value) {
@@ -353,6 +361,8 @@ function buildPortraitAnalysis(img) {
     texCanvas,
     depthCanvas,
     aspect: texW / texH,
+    padX,
+    padTop,
     anatomy
   };
 }
@@ -434,14 +444,117 @@ const FS_SRC = `
   varying vec2 vUv;
   uniform sampler2D uImage;
   uniform sampler2D uDepth;
+  uniform sampler2D uLidSkin;
   uniform vec2 uParallax;
   uniform float uParallaxStrength;
   uniform float uIsCutout;
+  uniform float uAspect;
   uniform float uTime;
+  uniform float uHasEyes;
+  uniform float uBlinkAmt;
+  uniform vec4 uEye0;       // cx, cy, rx, ry in padded UV space
+  uniform vec4 uEye1;
+  uniform vec2 uEyeAngles;  // angle0, angle1 (radians)
   uniform vec3 uLightLeft;
   uniform vec3 uLightRight;
   uniform float uLightIntensity;
   uniform float uLightSiren;
+
+  vec3 applySingleEyeBlink(vec3 baseCol, vec2 uv, vec4 eye, float angle, float skinRow, float creaseRow, float blinkAmt) {
+    vec2 d = vec2((uv.x - eye.x) * uAspect, uv.y - eye.y);
+    float cA = cos(-angle);
+    float sA = sin(-angle);
+    float lx = d.x * cA - d.y * sA;
+    float ly = d.x * sA + d.y * cA;
+    float rxA = max(0.004, eye.z * uAspect);
+    float ryA = max(0.003, eye.w);
+    float u = lx / rxA;
+    float v = ly / ryA;
+
+    float r2 = u * u + v * v;
+    if (r2 > 2.6) return baseCol;
+
+    float arch = sqrt(max(0.0, 1.0 - min(1.0, u * u)));
+    if (arch < 0.02) return baseCol;
+
+    float vTop = -arch * 1.08;
+    float vClosed = arch * 0.72;
+    float vBot = arch * (1.06 - 0.14 * blinkAmt);
+    float vLid = mix(vTop, vClosed, blinkAmt);
+    if (v < vTop - 0.62 || v > vBot + 0.25) return baseCol;
+
+    float cornerFade = smoothstep(1.08, 0.76, abs(u));
+    float ovalInside = smoothstep(1.14, 0.86, sqrt(r2));
+
+    // Subtle elastic skin pull right above the upper lid so the upper crease flows naturally
+    vec3 col = baseCol;
+    if (v < vTop + 0.08 && v >= vTop - 0.60) {
+      float pullW = smoothstep(vTop - 0.60, vTop - 0.05, v) * cornerFade * blinkAmt * 0.22;
+      if (pullW > 0.004) {
+        float pLy = ly - pullW * ryA;
+        float icA = cos(angle);
+        float isA = sin(angle);
+        vec2 pUv = vec2(
+          eye.x + (lx * icA - pLy * isA) / uAspect,
+          eye.y + (lx * isA + pLy * icA)
+        );
+        vec3 pulled = texture2D(uImage, clamp(pUv, 0.002, 0.998)).rgb;
+        col = mix(col, pulled * (1.0 - pullW * 0.10), smoothstep(0.0, 0.12, pullW));
+      }
+    }
+
+    if (v < vTop - 0.24) return col;
+
+    float uBin = clamp(u * 0.5 + 0.5, 0.02, 0.98);
+    vec3 sCol = texture2D(uLidSkin, vec2(uBin, skinRow)).rgb;
+    vec3 cCol = texture2D(uLidSkin, vec2(uBin, creaseRow)).rgb;
+    float tone = 0.96;
+
+    // 1. Descending upper eyelid with soft orbital fold & cylindrical shading
+    if (v <= vLid + 0.14) {
+      float topBlend = smoothstep(vTop - 0.22, vTop + 0.12, v);
+      float lidEdge = smoothstep(vLid + 0.12, vLid - 0.10, v);
+      float cover = topBlend * lidEdge * max(ovalInside, cornerFade * 0.92);
+      if (cover > 0.004) {
+        float span = max(0.25, vLid - vTop);
+        float frac = clamp((v - vTop) / span, 0.0, 1.0);
+        float foldBand = exp(-((frac - 0.22) * (frac - 0.22)) / 0.018) * 0.42 * smoothstep(0.35, 0.9, blinkAmt);
+        float creaseMix = min(1.0, pow(1.0 - frac, 2.0) * 0.65 + foldBand);
+        float dome = (0.93 + 0.12 * sin(frac * 3.14159) - 0.07 * frac) * tone;
+        float grain = (fract(sin(dot(uv * 512.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.022;
+        vec3 lidCol = mix(sCol, cCol, creaseMix) * dome + vec3(grain, grain * 0.9, grain * 0.8);
+        col = mix(col, lidCol, cover);
+      }
+    }
+
+    // 2. Gentle lower-lid rise covering bottom sclera sliver at full closure
+    if (v > vLid - 0.06 && v <= vBot + 0.14 && blinkAmt > 0.65) {
+      float closeFinish = smoothstep(0.65, 0.98, blinkAmt);
+      float lowCover = smoothstep(vBot + 0.12, vClosed, v) * closeFinish * cornerFade;
+      if (lowCover > 0.004) {
+        col = mix(col, sCol * vec3(0.86, 0.84, 0.83) * tone, lowCover);
+      }
+    }
+
+    // 3. Curved closed lash line along moving upper lid arc
+    float distLid = abs(v - vLid);
+    if (distLid < 0.30) {
+      float lashW = 0.026 * (0.7 + 0.5 * arch);
+      float lash = exp(-(distLid * distLid) / lashW) * cornerFade * smoothstep(0.10, 0.42, blinkAmt) * 0.72;
+      col *= (1.0 - lash * 0.76);
+    }
+
+    // 4. Graduated lash shadow & catchlight dimming across exposed eyeball right below closing lid
+    if (v > vLid && v < vBot && blinkAmt < 0.96) {
+      float below = v - vLid;
+      if (below < 0.72) {
+        float sh = (1.0 - below / 0.72) * 0.46 * blinkAmt * cornerFade;
+        col *= (1.0 - sh);
+      }
+    }
+
+    return col;
+  }
 
   void main() {
     vec2 uv = vUv;
@@ -470,6 +583,12 @@ const FS_SRC = `
     }
 
     vec3 col = tex.rgb;
+
+    // Procedural oval eyelid blinking (locked to 2.5D UV & chest breathing, lit by Location Lighting below!)
+    if (uHasEyes > 0.5 && uBlinkAmt > 0.005) {
+      col = applySingleEyeBlink(col, uv, uEye0, uEyeAngles.x, 0.125, 0.375, uBlinkAmt);
+      col = applySingleEyeBlink(col, uv, uEye1, uEyeAngles.y, 0.625, 0.875, uBlinkAmt);
+    }
 
     // Silhouette-locked directional Location Lighting using real depth-derived normals
     if (uLightIntensity > 0.005) {
@@ -566,16 +685,19 @@ function ensurePointerListener() {
 }
 
 class LivingPortraitInstance {
-  constructor(canvas, slot, analysis, phaseOffset) {
+  constructor(canvas, slot, analysis, phaseOffset, eyes = null) {
     this.canvas = canvas;
     this.slot = slot;
     this.analysis = analysis;
     this.phaseOffset = phaseOffset;
+    this.eyes = mapEyesToPaddedUv(normalizeLookEyes(eyes), analysis.padX, analysis.padTop);
+    this.blinkState = createBlinkState(sharedElapsed + 1.2 + Math.abs(phaseOffset) * 0.45);
     this.disposed = false;
     this.gl = null;
     this.program = null;
     this.imgTex = null;
     this.depthTex = null;
+    this.lidSkinTex = null;
     this.vbo = null;
     this.ibo = null;
     this.u = null;
@@ -627,6 +749,8 @@ class LivingPortraitInstance {
 
     const imgTex = createGlTexture(gl, this.analysis.texCanvas);
     const depthTex = createGlTexture(gl, this.analysis.depthCanvas);
+    const lidSkinCanvas = buildEyeSkinTextureCanvas(this.analysis.texCanvas, this.eyes);
+    const lidSkinTex = createGlTexture(gl, lidSkinCanvas);
 
     this.gl = gl;
     this.program = prog;
@@ -634,9 +758,11 @@ class LivingPortraitInstance {
     this.ibo = ibo;
     this.imgTex = imgTex;
     this.depthTex = depthTex;
+    this.lidSkinTex = lidSkinTex;
     this.u = {
       uImage: gl.getUniformLocation(prog, "uImage"),
       uDepth: gl.getUniformLocation(prog, "uDepth"),
+      uLidSkin: gl.getUniformLocation(prog, "uLidSkin"),
       uBreathPhase: gl.getUniformLocation(prog, "uBreathPhase"),
       uBreathAmp: gl.getUniformLocation(prog, "uBreathAmp"),
       uAnatomyY: gl.getUniformLocation(prog, "uAnatomyY"),
@@ -644,7 +770,13 @@ class LivingPortraitInstance {
       uParallax: gl.getUniformLocation(prog, "uParallax"),
       uParallaxStrength: gl.getUniformLocation(prog, "uParallaxStrength"),
       uIsCutout: gl.getUniformLocation(prog, "uIsCutout"),
+      uAspect: gl.getUniformLocation(prog, "uAspect"),
       uTime: gl.getUniformLocation(prog, "uTime"),
+      uHasEyes: gl.getUniformLocation(prog, "uHasEyes"),
+      uBlinkAmt: gl.getUniformLocation(prog, "uBlinkAmt"),
+      uEye0: gl.getUniformLocation(prog, "uEye0"),
+      uEye1: gl.getUniformLocation(prog, "uEye1"),
+      uEyeAngles: gl.getUniformLocation(prog, "uEyeAngles"),
       uLightLeft: gl.getUniformLocation(prog, "uLightLeft"),
       uLightRight: gl.getUniformLocation(prog, "uLightRight"),
       uLightIntensity: gl.getUniformLocation(prog, "uLightIntensity"),
@@ -659,10 +791,28 @@ class LivingPortraitInstance {
     gl.bindTexture(gl.TEXTURE_2D, depthTex);
     gl.uniform1i(this.u.uDepth, 1);
 
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, lidSkinTex);
+    gl.uniform1i(this.u.uLidSkin, 2);
+
     const a = this.analysis.anatomy;
     gl.uniform4f(this.u.uAnatomyY, a.yShoulder, a.yChestEnd, a.yWaistPin, a.yTop);
     gl.uniform2f(this.u.uAnatomyX, a.chestCenterX, a.shoulderW);
     gl.uniform1f(this.u.uIsCutout, a.isCutout ? 1.0 : 0.0);
+    gl.uniform1f(this.u.uAspect, this.analysis.aspect);
+
+    if (this.eyes) {
+      const [e0, e1] = this.eyes;
+      gl.uniform1f(this.u.uHasEyes, 1.0);
+      gl.uniform4f(this.u.uEye0, e0.x, e0.y, e0.rx, e0.ry);
+      gl.uniform4f(this.u.uEye1, e1.x, e1.y, e1.rx, e1.ry);
+      gl.uniform2f(this.u.uEyeAngles, e0.angle, e1.angle);
+    } else {
+      gl.uniform1f(this.u.uHasEyes, 0.0);
+      gl.uniform4f(this.u.uEye0, 0, 0, 0.02, 0.01);
+      gl.uniform4f(this.u.uEye1, 0, 0, 0.02, 0.01);
+      gl.uniform2f(this.u.uEyeAngles, 0, 0);
+    }
 
     this.resize();
     return true;
@@ -698,6 +848,9 @@ class LivingPortraitInstance {
     const lightInt = (!lightingState.active || isSil)
       ? 0.0
       : lightingState.intensity * (isDim ? 0.30 : 1.0);
+    const blinkAmt = (stageMotionConfig.blinkEnabled && this.eyes && !isSil)
+      ? stepBlinkState(this.blinkState, elapsed)
+      : 0.0;
 
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
@@ -707,6 +860,7 @@ class LivingPortraitInstance {
     gl.uniform2f(this.u.uParallax, px, py);
     gl.uniform1f(this.u.uParallaxStrength, depthStrength);
     gl.uniform1f(this.u.uTime, elapsed);
+    gl.uniform1f(this.u.uBlinkAmt, blinkAmt);
     gl.uniform3f(this.u.uLightLeft, lightingState.leftRgb[0], lightingState.leftRgb[1], lightingState.leftRgb[2]);
     gl.uniform3f(this.u.uLightRight, lightingState.rightRgb[0], lightingState.rightRgb[1], lightingState.rightRgb[2]);
     gl.uniform1f(this.u.uLightIntensity, lightInt);
@@ -724,6 +878,7 @@ class LivingPortraitInstance {
       try {
         if (this.imgTex) gl.deleteTexture(this.imgTex);
         if (this.depthTex) gl.deleteTexture(this.depthTex);
+        if (this.lidSkinTex) gl.deleteTexture(this.lidSkinTex);
         if (this.vbo) gl.deleteBuffer(this.vbo);
         if (this.ibo) gl.deleteBuffer(this.ibo);
         if (this.program) gl.deleteProgram(this.program);
@@ -781,10 +936,11 @@ function ensureTicker() {
   rafId = requestAnimationFrame(tickLivingPortraits);
 }
 
-export function setLivingPortraitConfig({ breathingEnabled = true, depthMode = "auto" } = {}) {
+export function setLivingPortraitConfig({ breathingEnabled = true, depthMode = "auto", blinkEnabled = true } = {}) {
   stageMotionConfig = {
     breathingEnabled: !!breathingEnabled,
-    depthMode: depthMode === "mouse" || depthMode === "off" ? depthMode : "auto"
+    depthMode: depthMode === "mouse" || depthMode === "off" ? depthMode : "auto",
+    blinkEnabled: !!blinkEnabled
   };
   if (stageMotionConfig.depthMode === "mouse") ensurePointerListener();
 }
@@ -825,7 +981,7 @@ export function disposeLivingPortrait(el) {
 }
 
 // Create a GPU WebGL living portrait canvas; returns null if unsupported/CORS-blocked so caller falls back to <img>.
-export async function createLivingPortraitElement(path, { slot, alt = "", phaseOffset = 0 } = {}) {
+export async function createLivingPortraitElement(path, { slot, alt = "", phaseOffset = 0, eyes = null } = {}) {
   if (typeof document === "undefined") return null;
   const analysis = await getPortraitAnalysis(path);
   if (!analysis) return null;
@@ -837,7 +993,7 @@ export async function createLivingPortraitElement(path, { slot, alt = "", phaseO
   canvas.setAttribute("aria-label", alt || "Portrait");
   canvas.draggable = false;
 
-  const inst = new LivingPortraitInstance(canvas, slot, analysis, phaseOffset);
+  const inst = new LivingPortraitInstance(canvas, slot, analysis, phaseOffset, eyes);
   if (!inst.ready) return null;
 
   canvas._tomLivingInstance = inst;

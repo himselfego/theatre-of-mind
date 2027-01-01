@@ -116,6 +116,10 @@
         "mouse": "Cursor parallax + drift",
         "off": "Off"
       },
+      "portraitBlinkEnabled": {
+        "name": "Portrait blinking",
+        "hint": "Enables procedural blinking on looks with configured eye ovals (and shows the eye-oval setup button in the persona editor). Disable to turn off completely."
+      },
       "locationLightingEnabled": {
         "name": "Location-matched portrait lighting",
         "hint": "Automatically tints and rim-lights portraits to match the active location's lighting preset or palette."
@@ -307,6 +311,19 @@
       "lookDefault": "Default look",
       "addLook": "Add look",
       "looksCount": "{count} looks",
+      "blinkConfigure": "Configure blinking (eye ovals)",
+      "blinkEditorTitle": "Configure blinking (eye ovals)",
+      "blinkLoading": "Loading portrait...",
+      "blinkDragHint": "Drag oval (move), cyan dots (width + tilt), gold dots (height)",
+      "blinkModeEdit": "Edit ovals (zoom)",
+      "blinkModeStage": "Stage scale",
+      "blinkTest": "Blink",
+      "blinkReset": "Reset ovals",
+      "blinkFreeze": "Freeze closure",
+      "blinkRemove": "Remove blinking",
+      "blinkImagesOnly": "Blinking is available for static images only",
+      "blinkCorsError": "Cannot read pixels from a cross-origin image (CORS)",
+      "blinkLoadError": "Could not load portrait image",
       "save": "Save",
       "edit": "Edit",
       "delete": "Delete",

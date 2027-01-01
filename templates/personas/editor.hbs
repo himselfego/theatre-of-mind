@@ -98,6 +98,11 @@
             <button type="button" data-tom="pick-look-media" title="{{localize "TOM.Personas.image"}}">
               <i class="fas fa-file-image"></i>
             </button>
+            {{#if ../blinkSettingEnabled}}
+              <button type="button" class="tom-look-blink {{#if hasEyes}}is-active{{/if}}" data-tom="blink-look" title="{{localize "TOM.Personas.blinkConfigure"}}">
+                <i class="fas fa-eye"></i>
+              </button>
+            {{/if}}
           </div>
           <input type="number" class="tom-look-scale" data-look-field="scale" min="0.4" max="1.6" step="0.05" placeholder="1.0" title="{{localize "TOM.Personas.lookScaleHint"}}" value="{{scale}}">
           <button type="button" class="tom-look-remove" data-tom="remove-look" title="{{localize "TOM.Personas.delete"}}">

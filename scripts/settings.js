@@ -47,6 +47,7 @@ const SETTINGS_GROUPS = [
       "portraitFocusBlur",
       "portraitBreathingEnabled",
       "portraitDepthMode",
+      "portraitBlinkEnabled",
       "locationLightingEnabled",
       "portraitGrounding",
       "playerDimButton",
@@ -279,6 +280,16 @@ Hooks.once("init", () => {
     },
     default: "auto",
     onChange: () => emitSettingChange("portraitDepthMode")
+  });
+
+  reg("portraitBlinkEnabled", {
+    name: game.i18n.localize("TOM.Settings.portraitBlinkEnabled.name"),
+    hint: game.i18n.localize("TOM.Settings.portraitBlinkEnabled.hint"),
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true,
+    onChange: () => emitSettingChange("portraitBlinkEnabled")
   });
 
   reg("locationLightingEnabled", {

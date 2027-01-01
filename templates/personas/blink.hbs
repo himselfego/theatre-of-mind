@@ -1,0 +1,47 @@
+<div class="tom-blink-editor">
+  <div class="tom-blink-stage is-zoomed" data-blink-stage>
+    <div class="tom-blink-wrap" data-blink-wrap>
+      <canvas class="tom-blink-canvas" data-blink-canvas></canvas>
+      <svg class="tom-blink-overlay is-editable" data-blink-overlay></svg>
+    </div>
+    <div class="tom-blink-loading" data-blink-loading>{{localize "TOM.Personas.blinkLoading"}}</div>
+    <div class="tom-blink-tip" data-blink-tip>{{localize "TOM.Personas.blinkDragHint"}}</div>
+  </div>
+
+  <div class="tom-blink-controls">
+    <div class="tom-blink-btn-row">
+      <button type="button" class="is-active" data-tom="mode-edit">
+        <i class="fas fa-search-plus"></i>
+        <span>{{localize "TOM.Personas.blinkModeEdit"}}</span>
+      </button>
+      <button type="button" data-tom="mode-stage">
+        <i class="fas fa-eye"></i>
+        <span>{{localize "TOM.Personas.blinkModeStage"}}</span>
+      </button>
+      <button type="button" data-tom="test-blink">
+        <i class="fas fa-play"></i>
+        <span>{{localize "TOM.Personas.blinkTest"}}</span>
+      </button>
+      <button type="button" data-tom="reset-ovals" title="{{localize "TOM.Personas.blinkReset"}}">
+        <i class="fas fa-undo"></i>
+      </button>
+    </div>
+
+    <div class="tom-blink-slider-row">
+      <label>{{localize "TOM.Personas.blinkFreeze"}}</label>
+      <input type="range" min="0" max="1" step="0.02" value="0" data-blink-manual>
+      <span data-blink-manual-label>0%</span>
+    </div>
+  </div>
+
+  <footer class="tom-blink-footer">
+    <button type="button" class="tom-blink-clear" data-tom="clear-blink">
+      <i class="fas fa-eye-slash"></i>
+      <span>{{localize "TOM.Personas.blinkRemove"}}</span>
+    </button>
+    <button type="button" class="tom-blink-save" data-tom="save-blink">
+      <i class="fas fa-check"></i>
+      <span>{{localize "TOM.Personas.save"}}</span>
+    </button>
+  </footer>
+</div>

@@ -4,7 +4,7 @@
 
 const TRANSFORMERS_VERSION = "3.7.1";
 const CDN_BASE = `https://cdn.jsdelivr.net/npm/@huggingface/transformers@${TRANSFORMERS_VERSION}/dist/`;
-const CDN_ENTRY = `${CDN_BASE}transformers.web.min.js`;
+const CDN_ENTRY = `${CDN_BASE}transformers.min.js`;
 const MODEL_ID = "briaai/RMBG-1.4";
 
 const PROCESSOR_CONFIG = Object.freeze({
